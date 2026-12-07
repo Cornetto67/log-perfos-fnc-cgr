@@ -3,7 +3,7 @@
    Met en cache l'application complète + tuiles de cartes consultées en Wi-Fi
    ========================================================================== */
 
-const APP_CACHE = 'log-perfos-app-v4';
+const APP_CACHE = 'log-perfos-app-v5';
 const TILE_CACHE = 'log-perfos-tiles-v1';
 
 const APP_ASSETS = [
@@ -14,11 +14,13 @@ const APP_ASSETS = [
   './lib/leaflet.css',
   './lib/leaflet.js',
   './data/points.js',
+  './data/procedures.js',
   './data/routes.js',
   './data/aircraft.js',
   './data/fennec_curves.js',
   './js/wmm.js',
   './js/airac.js',
+  './js/procedures.js',
   './js/nav.js',
   './js/fennec.js',
   './js/cougar.js',
@@ -47,7 +49,7 @@ self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
 
   // 1. AIRAC remote JSON files -> Network-first (fresh cycle when online, cache fallback offline)
-  if (url.pathname.endsWith('airac_meta.json') || url.pathname.endsWith('airac_points.json')) {
+  if (url.pathname.endsWith('airac_meta.json') || url.pathname.endsWith('airac_points.json') || url.pathname.endsWith('procedures.json')) {
     event.respondWith(
       fetch(event.request)
         .then(res => {

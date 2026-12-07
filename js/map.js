@@ -27,9 +27,10 @@
 
   const mapUi = {
     isOpen: false,
-    basemap: localStorage.getItem('log_perfos_basemap') || 'oaci', // oaci | topo | osm | offline
+    basemap: localStorage.getItem('log_perfos_basemap') || 'oaci', // oaci | ofm | topo | osm | offline
     showE1: true,
     showE2: true,
+    showProcs: true,
     showNearby: false,
     focusStage: 1
   };
@@ -165,6 +166,71 @@
     if (dgmtPts.length >= 2) {
       const dLatLngs = dgmtPts.map(p => [p.info.lat, p.info.lon]);
       L.polyline(dLatLngs, { color: colorDgmt, weight: interactive ? 3 : 2.5, opacity: 0.9, dashArray: '8 6' }).addTo(grp);
+    }
+
+    // Active IFR Procedures (SID / STAR / RNP) — distinct magenta/purple dashed style!
+    const procs = navStage && navStage.procedures;
+    if (opts.showProcs !== false && procs) {
+      [
+        { item: procs.dep, col: '#9333ea', tag: 'SID' },
+        { item: procs.arr, col: '#c026d3', tag: 'ARR/RNP' }
+      ].forEach(({ item, col }) => {
+        if (!item) return;
+        if (item.mainLatLngs && item.mainLatLngs.length >= 2) {
+          // Outer white halo for crisp readability over OACI-VFR chart
+          L.polyline(item.mainLatLngs, { color: '#ffffff', weight: interactive ? 6 : 4, opacity: 0.75, interactive: false }).addTo(grp);
+          const pl = L.polyline(item.mainLatLngs, {
+            color: col,
+            weight: interactive ? 3.5 : 2.5,
+            opacity: 0.96,
+            dashArray: '10 5'
+          }).addTo(grp);
+          if (interactive) {
+            pl.bindPopup(`
+              <div style="font-size:12px;line-height:1.35;">
+                <strong style="color:${col};">${item.proc.t} • ${item.proc.n}</strong><br>
+                Terrain : <b>${item.icao}</b> ${item.proc.r ? '• ' + item.proc.r : ''}<br>
+                Longueur : <b>${item.procNm} Nm</b> • Surlongueur Log : <b>+${item.extraNm} Nm</b>
+              </div>
+            `);
+          }
+          item.mainLatLngs.forEach(ll => bounds.push(ll));
+        }
+        // Missed approach (for RNP) in thin pink dotted line
+        if (item.missedLatLngs && item.missedLatLngs.length >= 2) {
+          L.polyline(item.missedLatLngs, {
+            color: '#ec4899',
+            weight: interactive ? 2.2 : 1.5,
+            opacity: 0.85,
+            dashArray: '3 5'
+          }).addTo(grp);
+        }
+        // Procedure waypoint markers (IAF, IF, FAF, MAPt, SID fixes)
+        if (item.markers && item.markers.length) {
+          item.markers.forEach(mk => {
+            const pm = L.circleMarker([mk.lat, mk.lon], {
+              radius: interactive ? 4.5 : 2.8,
+              color: '#ffffff',
+              weight: 1.5,
+              fillColor: col,
+              fillOpacity: 1
+            }).addTo(grp);
+            if (interactive) {
+              const tipTxt = mk.altStr ? `${mk.code} (${mk.altStr})` : mk.code;
+              pm.bindTooltip(tipTxt, { permanent: false, direction: 'right', offset: [6, 0], className: 'map-proc-tip' });
+              pm.bindPopup(`
+                <div style="font-size:12px;line-height:1.35;">
+                  <strong style="color:${col};">${mk.code}</strong> <span style="color:#64748b;">(${mk.roleTag} • ${item.proc.n})</span><br>
+                  ${mk.mag != null ? `Rm : <b>${String(mk.mag).padStart(3, '0')}°</b>` : ''}
+                  ${mk.dist != null ? ` • Dist : <b>${mk.dist} Nm</b>` : ''}
+                  ${mk.altStr ? `<br>Alt : <b>${mk.altStr}</b>` : ''}
+                  ${mk.vert ? `<br>Pente : <b>${mk.vert}</b>` : ''}
+                </div>
+              `);
+            }
+          });
+        }
+      });
     }
 
     // Waypoint markers
@@ -311,13 +377,13 @@
 
     if (mapUi.showE1 && navComputed.etape1) {
       const b1 = drawStageOnGroup(fullRouteGroup, navComputed.etape1, navComputed.unit, {
-        colorMain: '#1d4ed8', colorDgmt: '#ea580c', interactive: true, showLegLabels: true, stageLabel: 'Étape 1'
+        colorMain: '#1d4ed8', colorDgmt: '#ea580c', interactive: true, showLegLabels: true, showProcs: mapUi.showProcs, stageLabel: 'Étape 1'
       });
       allBounds = allBounds.concat(b1);
     }
     if (mapUi.showE2 && navComputed.etape2) {
       const b2 = drawStageOnGroup(fullRouteGroup, navComputed.etape2, navComputed.unit, {
-        colorMain: '#15803d', colorDgmt: '#d97706', interactive: true, showLegLabels: true, stageLabel: 'Étape 2'
+        colorMain: '#15803d', colorDgmt: '#d97706', interactive: true, showLegLabels: true, showProcs: mapUi.showProcs, stageLabel: 'Étape 2'
       });
       allBounds = allBounds.concat(b2);
     }
@@ -357,6 +423,7 @@
         <div class="flex-row">
           <button type="button" class="tb-btn ${mapUi.showE1 ? 'map-toggle-on' : ''}" data-map-toggle="showE1" style="border-color:#60a5fa;">━ Ét.1</button>
           <button type="button" class="tb-btn ${mapUi.showE2 ? 'map-toggle-on' : ''}" data-map-toggle="showE2" style="border-color:#4ade80;">━ Ét.2</button>
+          <button type="button" class="tb-btn ${mapUi.showProcs ? 'map-toggle-on' : ''}" data-map-toggle="showProcs" style="border-color:#e879f9;">┄ Proc.</button>
           <button type="button" class="tb-btn ${mapUi.showNearby ? 'map-toggle-on' : ''}" data-map-toggle="showNearby">📍 AD/Balises</button>
           <button type="button" class="tb-btn" data-map-cmd="fit">🎯 Route</button>
           <button type="button" class="tb-btn" data-map-cmd="france">🇫🇷 France</button>
@@ -369,7 +436,8 @@
         <span><i style="background:#ea580c;border-style:dashed;"></i> Dégagement 1</span>
         <span><i style="background:#15803d;"></i> Étape 2</span>
         <span><i style="background:#d97706;border-style:dashed;"></i> Dégagement 2</span>
-        <span style="margin-left:auto;opacity:.8;">Fond OACI-VFR © IGN Géoplateforme • Hors-ligne intégré</span>
+        <span><i style="background:#c026d3;border-style:dashed;"></i> Procédure SID / RNP</span>
+        <span style="margin-left:auto;opacity:.8;">Fond OACI-VFR © IGN • 100 % Hors-ligne</span>
       </div>
     `;
 

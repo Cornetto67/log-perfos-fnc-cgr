@@ -324,7 +324,15 @@
     if (!Array.isArray(points) || points.length < 100) {
       throw new Error('Fichier airac_points.json vide ou incomplet');
     }
-    return { meta, points };
+    let procedures = null;
+    try {
+      const pRes = await fetch('./data/procedures.json' + bust, { cache: 'no-store' });
+      if (pRes.ok) {
+        const parsed = await pRes.json();
+        if (parsed && parsed.ads) procedures = parsed;
+      }
+    } catch (e) { /* optional procedures sync */ }
+    return { meta, points, procedures };
   }
 
   global.AiracEngine = {

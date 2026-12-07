@@ -232,6 +232,7 @@
         valid: true,
         distBase: geo.distNm,
         distSupp,
+        procAuto: !!legInput.procAuto,
         distTotal,
         rv: geo.rv,
         rm,
@@ -287,7 +288,30 @@
         ptsCopy[0].code = stage1Ref.arr;
       }
 
-      const main = computeLegBlock(ptsCopy, etapeState.legs, {
+      // Compute active offline IFR procedures (SID / STAR / RNP) & auto distSupp overrides
+      let procInfo = { dep: null, arr: null, depLegIdx: -1, arrLegIdx: -1 };
+      const legsCopy = etapeState.legs.map(l => ({ ...l, procAuto: false }));
+      if (global.ProcEngine) {
+        procInfo = global.ProcEngine.computeStageProcedures({
+          mainPoints: ptsCopy,
+          depProc: etapeState.depProc || '',
+          arrProc: etapeState.arrProc || ''
+        }, ptsIndex);
+        if (procInfo.dep && procInfo.depLegIdx >= 0 && legsCopy[procInfo.depLegIdx]) {
+          legsCopy[procInfo.depLegIdx].distSupp = procInfo.dep.extraNm;
+          legsCopy[procInfo.depLegIdx].procAuto = true;
+        }
+        if (procInfo.arr && procInfo.arrLegIdx >= 0 && legsCopy[procInfo.arrLegIdx]) {
+          if (procInfo.arrLegIdx === procInfo.depLegIdx && procInfo.dep) {
+            legsCopy[procInfo.arrLegIdx].distSupp = procInfo.dep.extraNm + procInfo.arr.extraNm;
+          } else {
+            legsCopy[procInfo.arrLegIdx].distSupp = procInfo.arr.extraNm;
+          }
+          legsCopy[procInfo.arrLegIdx].procAuto = true;
+        }
+      }
+
+      const main = computeLegBlock(ptsCopy, legsCopy, {
         windDir: etapeState.windDir,
         windSpd: etapeState.windSpd,
         vp: etapeState.vp,
@@ -415,6 +439,7 @@
         dgmtDesc,
         hasRoute: main.hasRoute,
         hasDgmt: dgmt.hasRoute,
+        procedures: procInfo,
         main,
         dgmt,
         fuel: {

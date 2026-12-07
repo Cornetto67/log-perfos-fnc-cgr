@@ -30,6 +30,10 @@
     if (!s.etape2.regime) s.etape2.regime = s.regime || 'IFR';
     if (s.etape1.notes == null) s.etape1.notes = '';
     if (s.etape2.notes == null) s.etape2.notes = '';
+    if (s.etape1.depProc == null) s.etape1.depProc = '';
+    if (s.etape1.arrProc == null) s.etape1.arrProc = '';
+    if (s.etape2.depProc == null) s.etape2.depProc = '';
+    if (s.etape2.arrProc == null) s.etape2.arrProc = '';
     s.cougarCentrage = clone(global.CougarEngine.COUGAR_DEFAULT_CENTRAGE);
     s.fpl = defaultFpl();
     s.jdn = { etape1: {}, etape2: {} };
@@ -103,6 +107,17 @@
     if (Array.isArray(savedLocal) && savedLocal.length) {
       db.localLayer = savedLocal;
       changed = true;
+    }
+    if (global.ProcEngine) {
+      const savedProcs = await global.AiracEngine.idbGet('procedures');
+      if (savedProcs && savedProcs.ads) {
+        const bundledProcDate = (global.APP_PROCEDURES && global.APP_PROCEDURES.meta && global.APP_PROCEDURES.meta.updatedAt) || '';
+        const savedProcDate = (savedProcs.meta && savedProcs.meta.updatedAt) || '';
+        if (savedProcDate >= bundledProcDate) {
+          global.ProcEngine.setDb(savedProcs);
+          changed = true;
+        }
+      }
     }
     if (changed) {
       db.points = global.AiracEngine.mergeLayers(db.airacLayer, db.localLayer);
@@ -621,6 +636,114 @@
           }, 80);
         };
       }
+    } else if (ui.modal.type === 'proc') {
+      const { stageKey, role } = ui.modal;
+      const st = state[stageKey];
+      const nav = global.NavEngine.computeNavigation(state, db.aircraft, ptsIndex)[stageKey];
+      const icao = role === 'dep' ? nav.dep : nav.arr;
+      const adDesc = role === 'dep' ? nav.depDesc : nav.arrDesc;
+      const avail = global.ProcEngine
+        ? (role === 'dep' ? global.ProcEngine.getDepProcedures(icao) : global.ProcEngine.getArrProcedures(icao))
+        : [];
+      const active = nav.procedures ? (role === 'dep' ? nav.procedures.dep : nav.procedures.arr) : null;
+      const bindField = role === 'dep' ? 'depProc' : 'arrProc';
+      const titleRole = role === 'dep' ? '🛫 Procédure de Départ (SID)' : '🛬 Procédure d\'Arrivée / Percée (STAR / RNP)';
+
+      root.innerHTML = `
+        <div class="modal-backdrop">
+          <div class="modal-box" style="max-width:680px;">
+            <div class="modal-hdr">
+              <div>
+                <h3 style="margin:0;">${titleRole}</h3>
+                <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">
+                  <strong>${esc(icao || '—')}</strong>${adDesc ? ' — ' + esc(adDesc) : ''} • Base eAIP SIA 100 % hors-ligne
+                </div>
+              </div>
+              <button type="button" class="btn btn-sm" data-action="close-modal">✕</button>
+            </div>
+
+            <div style="margin-bottom:12px;">
+              <label style="display:block;font-size:11.5px;font-weight:700;color:var(--text-muted);margin-bottom:4px;">
+                Sélectionner une procédure publiée (${avail.length} disponible${avail.length > 1 ? 's' : ''}) :
+              </label>
+              <select id="proc-modal-select" class="cell-input" style="font-size:13px;min-height:38px;" ${avail.length ? '' : 'disabled'}>
+                <option value="">${avail.length ? 'Aucune — saisie manuelle de dist supp.' : 'Aucune procédure publiée sur ce terrain (saisie manuelle)'}</option>
+                ${avail.map(p => `<option value="${esc(p.id)}" ${st[bindField] === p.id ? 'selected' : ''}>[${esc(p.t)}] ${esc(p.n)}${p.r ? ' • ' + esc(p.r) : ''} (${p.d} Nm)</option>`).join('')}
+              </select>
+            </div>
+
+            ${active ? `
+              <div class="proc-summary-grid">
+                <div class="proc-stat"><span>Procédure</span><strong style="color:#9333ea;">${esc(active.proc.n)}</strong></div>
+                <div class="proc-stat"><span>Longueur proc.</span><strong>${active.procNm} Nm</strong></div>
+                <div class="proc-stat"><span>Directe Log</span><strong>${active.directNm} Nm</strong></div>
+                <div class="proc-stat"><span>Surlongueur Log</span><strong style="color:#c026d3;">+${active.extraNm} Nm</strong></div>
+              </div>
+
+              <div class="table-wrap" style="max-height:260px;overflow:auto;border:1px solid var(--border);border-radius:8px;margin-top:10px;">
+                <table class="proc-legs-table">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Waypoint</th>
+                      <th>Leg</th>
+                      <th>Rm</th>
+                      <th>Dist</th>
+                      <th>Altitude</th>
+                      <th>Pente / Rmk</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${active.legsDetail.map((lg, idx) => `
+                      <tr>
+                        <td class="center mono">${idx + 1}</td>
+                        <td class="mono" style="font-weight:800;">${esc(lg.wp)}</td>
+                        <td class="center mono" style="color:var(--text-muted);">${esc(lg.path)}</td>
+                        <td class="center mono">${lg.mag != null ? String(lg.mag).padStart(3, '0') + '°' : '—'}</td>
+                        <td class="center mono">${lg.dist != null ? lg.dist + ' Nm' : '—'}</td>
+                        <td class="center mono">${esc(lg.altStr || '—')}</td>
+                        <td class="center mono" style="color:#c026d3;font-weight:700;">${esc(lg.vert || '')}</td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+
+              ${active.missedLegs && active.missedLegs.length ? `
+                <div style="margin-top:8px;padding:7px 10px;border-radius:7px;background:rgba(236,72,153,.09);border:1px dashed #ec4899;font-size:12px;">
+                  <strong style="color:#be185d;">↩ Remise de gaz :</strong>
+                  ${active.missedLegs.map(ml => `${esc(ml.wp)}${ml.altStr ? ' (' + esc(ml.altStr) + ')' : ''}`).join(' → ')}
+                </div>
+              ` : ''}
+
+              <div class="flex-between mt-8" style="margin-top:12px;">
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  ${active.proc.u ? `<a href="${esc(active.proc.u)}" target="_blank" rel="noopener" class="btn btn-sm">📄 Carte PDF SIA (si en ligne)</a>` : ''}
+                  <button type="button" class="btn btn-sm btn-primary" data-action="open-full-map" data-stage="${stageKey === 'etape2' ? 2 : 1}">🗺 Voir sur la carte</button>
+                </div>
+                <button type="button" class="btn btn-sm" data-action="close-modal">Fermer</button>
+              </div>
+            ` : `
+              <div style="padding:12px;border-radius:8px;background:var(--surface-alt);font-size:12.5px;color:var(--text-muted);">
+                ${avail.length
+                  ? 'Choisissez une procédure dans la liste ci-dessus pour calculer automatiquement la surlongueur dans le Log et tracer la trajectoire sur la carte.'
+                  : 'Aucune procédure IFR civile n\'est publiée pour ce terrain dans l\'eAIP SIA (terrain militaire ou VFR). La case <strong>dist supp.</strong> du Log reste en saisie manuelle.'}
+              </div>
+              <div style="text-align:right;margin-top:12px;">
+                <button type="button" class="btn btn-primary" data-action="close-modal">Fermer</button>
+              </div>
+            `}
+          </div>
+        </div>`;
+
+      const sel = document.getElementById('proc-modal-select');
+      if (sel) {
+        sel.addEventListener('change', () => {
+          state[stageKey][bindField] = sel.value;
+          saveState();
+          render();
+        });
+      }
     } else if (ui.modal.type === 'airac-diff') {
       const { meta, diff, localPreserved } = ui.modal;
       root.innerHTML = `
@@ -703,7 +826,16 @@
     const act = btn.dataset.action;
     if (!act) return;
 
+    if (act === 'open-proc-modal') {
+      const stageKey = btn.dataset.stage || 'etape1';
+      const role = btn.dataset.role || 'arr';
+      ui.modal = { type: 'proc', stageKey, role };
+      renderModal();
+      return;
+    }
     if (act === 'open-full-map') {
+      ui.modal = null;
+      renderModal();
       const models = computeAll();
       const stNum = Number(btn.dataset.stage) || (ui.tab === 'etape2' ? 2 : 1);
       if (global.FlightMap) global.FlightMap.openFullMap(models.nav, db.points, stNum);
@@ -739,7 +871,7 @@
     if (act === 'sync-airac-remote') {
       if (!global.AiracEngine) return;
       showToast('Vérification de la base AIRAC distante…');
-      global.AiracEngine.fetchRemoteAirac().then(({ meta, points }) => {
+      global.AiracEngine.fetchRemoteAirac().then(({ meta, points, procedures }) => {
         const activeStages = [
           { name: 'Log Étape 1 (actif)', codes: state.etape1.pts.concat(state.etape1.dgmtPts).map(p => p.code) },
           { name: 'Log Étape 2 (actif)', codes: state.etape2.pts.concat(state.etape2.dgmtPts).map(p => p.code) }
@@ -747,6 +879,10 @@
         const diff = global.AiracEngine.computeDiffAndRouteImpact(db.airacLayer, points, db.routes, activeStages);
         db.airacLayer = points;
         db.airacMeta = meta;
+        if (procedures && procedures.ads && global.ProcEngine) {
+          global.ProcEngine.setDb(procedures);
+          global.AiracEngine.idbSet('procedures', procedures);
+        }
         saveDb();
         ui.modal = { type: 'airac-diff', meta, diff, localPreserved: db.localLayer.length };
         render();

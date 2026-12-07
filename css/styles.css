@@ -1755,3 +1755,142 @@ body.night-mode .sg-cell.sg-hdr {
   .avi-table th, .avi-table td { padding: 2px 4px; font-size: 9px; border-color: #555; }
   .disclaimer-banner { border: 1px solid #000; color: #000; background: #fff !important; font-size: 8px; padding: 2px; }
 }
+
+
+/* ==========================================================================
+   IFR PROCEDURES UI (SID / STAR / RNP — 100 % Offline eAIP SIA)
+   ========================================================================== */
+.hdr-ad-clickable {
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+.hdr-ad-clickable:hover {
+  background: rgba(147, 51, 234, 0.08);
+}
+.hdr-proc-badge {
+  margin-top: 2px;
+  display: inline-block;
+  font-size: 9px;
+  font-weight: 800;
+  color: #7e22ce;
+  background: rgba(192, 38, 211, 0.12);
+  border: 1px solid rgba(192, 38, 211, 0.35);
+  border-radius: 4px;
+  padding: 0 4px;
+  line-height: 1.35;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.night-mode .hdr-proc-badge {
+  color: #f0abfc;
+  background: rgba(192, 38, 211, 0.25);
+  border-color: rgba(232, 121, 249, 0.45);
+}
+.hdr-proc-hint {
+  margin-top: 2px;
+  display: inline-block;
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--accent);
+  opacity: 0.82;
+}
+.proc-supp-pill {
+  border: 1px solid rgba(192, 38, 211, 0.45);
+  background: rgba(192, 38, 211, 0.12);
+  color: #86198f;
+  border-radius: 4px;
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 1px 4px;
+  cursor: pointer;
+  line-height: 1.25;
+  margin-top: 1px;
+}
+.night-mode .proc-supp-pill {
+  color: #f0abfc;
+  background: rgba(192, 38, 211, 0.28);
+}
+.proc-selector-bar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+@media (max-width: 640px) {
+  .proc-selector-bar { grid-template-columns: 1fr; }
+}
+.proc-sel-box label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+  margin-bottom: 3px;
+}
+.proc-extra-tag {
+  background: rgba(192, 38, 211, 0.14);
+  color: #86198f;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+.night-mode .proc-extra-tag {
+  color: #f0abfc;
+  background: rgba(192, 38, 211, 0.3);
+}
+.proc-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.proc-stat {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 6px 8px;
+  text-align: center;
+}
+.proc-stat span {
+  display: block;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+.proc-stat strong {
+  display: block;
+  font-size: 13px;
+  margin-top: 2px;
+}
+.proc-legs-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.proc-legs-table th {
+  background: var(--navy);
+  color: #fff;
+  padding: 5px 6px;
+  font-size: 11px;
+  text-align: center;
+  position: sticky;
+  top: 0;
+}
+.proc-legs-table td {
+  padding: 5px 6px;
+  border-bottom: 1px solid var(--border);
+}
+.map-proc-tip {
+  background: rgba(134, 25, 143, 0.92);
+  color: #fff;
+  border: 1px solid #f0abfc;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+}

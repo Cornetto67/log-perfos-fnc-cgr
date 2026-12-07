@@ -615,6 +615,7 @@
     const status = global.AiracEngine ? global.AiracEngine.evaluateMetaStatus(meta) : { state: 'ok', label: 'Base chargée' };
     const localCount = airacInfo ? airacInfo.localCount : 0;
     const airacCount = airacInfo ? airacInfo.airacCount : points.length;
+    const procMeta = global.ProcEngine ? global.ProcEngine.getMeta() : { total: 0, aerodromes: 0 };
 
     return `
       <!-- 2-Layer AIRAC Management Banner (Option A + Option B) -->
@@ -625,6 +626,7 @@
             <strong>Couche 1 (AIRAC Civil FR + Corse + Frontaliers) :</strong> ${airacCount} pts
             &nbsp;•&nbsp;
             <strong>Couche 2 (Militaire / Local / Perso — protégée) :</strong> ${localCount} pts
+            ${procMeta.total ? `<br><strong>Procédures IFR hors-ligne (eAIP SIA) :</strong> ${procMeta.total} procédures (SID / STAR / RNP) sur ${procMeta.aerodromes} terrains français` : ''}
             ${meta && meta.source ? `<br>Source : ${esc(meta.source)} (MAJ ${esc(meta.updatedAt || '—')})` : ''}
           </div>
         </div>

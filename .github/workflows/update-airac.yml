@@ -21,8 +21,14 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Install PyMuPDF for SIA eAIP procedure tables
+        run: pip install --quiet pymupdf
+
       - name: Run AIRAC updater (SIA France + Bordering Countries)
         run: python scripts/update_airac.py
+
+      - name: Run SIA eAIP IFR Procedures updater (SID / STAR / RNP)
+        run: python scripts/update_procedures.py
 
       - name: Commit updated AIRAC database if changed
         run: |
@@ -30,8 +36,8 @@ jobs:
           git config user.email "airac-bot@users.noreply.github.com"
           if [[ -n $(git status --porcelain data/) ]]; then
             CYCLE=$(python -c "import json; print(json.load(open('data/airac_meta.json'))['cycle'])")
-            git add data/airac_points.json data/airac_meta.json data/points.js
-            git commit -m "AIRAC $CYCLE : mise à jour auto SIA France + pays frontaliers"
+            git add data/airac_points.json data/airac_meta.json data/points.js data/procedures.json data/procedures.js
+            git commit -m "AIRAC $CYCLE : mise à jour auto points + procédures IFR SIA France"
             git push
           else
             echo "Aucune modification AIRAC détectée."

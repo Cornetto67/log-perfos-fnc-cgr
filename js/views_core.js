@@ -132,14 +132,20 @@
           ${seg.valid ? `<div class="log-rm">${fmtDeg(seg.rmDisp)}</div>${hasWind ? `<div class="log-cm">${fmtDeg(seg.cmDisp)}</div>` : ''}` : ''}
         </div>`;
 
-      // Col 4: Dist / +dist supp
+      // Col 4: Dist / +dist supp (auto-filled when an IFR procedure is active, otherwise manual!)
+      const isProcAuto = !!(seg && seg.procAuto);
+      const effDistSupp = isProcAuto ? seg.distSupp : (stLeg.distSupp || '');
+      const showEffSupp = effDistSupp !== '' && Number(effDistSupp) !== 0;
       cells += `
         <div class="sg-cell" style="grid-column:4;grid-row:${rStart} / span 2;">
           ${seg.valid ? `<div class="log-dist">${Math.round(seg.distBase)} Nm</div>` : ''}
-          <input type="number" inputmode="decimal" step="1" class="log-inp supp-inp cream-cell"
-            title="Distance supplémentaire (+Nm)"
-            data-bind="${legPrefix}.distSupp" value="${stLeg.distSupp || ''}">
-          ${showDistSupp ? `<div class="print-only" style="font-size:6.5pt;">+ ${stLeg.distSupp} Nm</div>` : ''}
+          ${isProcAuto
+            ? `<button type="button" class="proc-supp-pill no-print" title="Surlongueur calculée par la procédure IFR (cliquer pour détail)"
+                data-action="open-proc-modal" data-stage="${key}" data-role="${i === 0 ? 'dep' : 'arr'}">+${effDistSupp} proc</button>`
+            : `<input type="number" inputmode="decimal" step="1" class="log-inp supp-inp cream-cell"
+                title="Distance supplémentaire (+Nm)"
+                data-bind="${legPrefix}.distSupp" value="${stLeg.distSupp || ''}">`}
+          ${showEffSupp ? `<div class="print-only" style="font-size:6.5pt;">+ ${effDistSupp} Nm</div>` : ''}
         </div>`;
 
       // Col 5: Tsv, Col 6: Tc, Col 7: TR0 branche
@@ -218,6 +224,11 @@
       footerArrow: '↑ (5) Rés finale'
     });
 
+    const depProcs = (global.ProcEngine && res.dep) ? global.ProcEngine.getDepProcedures(res.dep) : [];
+    const arrProcs = (global.ProcEngine && res.arr) ? global.ProcEngine.getArrProcedures(res.arr) : [];
+    const activeDepProc = res.procedures && res.procedures.dep;
+    const activeArrProc = res.procedures && res.procedures.arr;
+
     // Right half: 8 authentic Journal de Navigation boxes
     const jdnState = (state.jdn && state.jdn[key]) || {};
     let jdnBoxes = '';
@@ -287,13 +298,19 @@
                 <div style="font-size:9.5px;color:var(--text-muted);">Appareil :</div>
                 <div style="font-size:11.5px;font-weight:800;">${esc(state.aircraftType)}</div>
               </td>
-              <td class="hdr-cell">
+              <td class="hdr-cell ${res.dep ? 'hdr-ad-clickable' : ''}" ${res.dep ? `data-action="open-proc-modal" data-stage="${key}" data-role="dep" title="Cliquer pour voir ou choisir la procédure de départ (SID)"` : ''}>
                 <div class="mono" style="font-size:13px;font-weight:800;">${esc(res.dep || '—')}</div>
                 <div style="font-size:9.5px;font-weight:600;color:var(--text-muted);">${esc(res.depDesc || '')}</div>
+                ${activeDepProc
+                  ? `<div class="hdr-proc-badge">🛫 ${esc(activeDepProc.proc.n)} (+${activeDepProc.extraNm} Nm)</div>`
+                  : (depProcs.length ? `<div class="hdr-proc-hint no-print">🛫 ${depProcs.length} SID</div>` : '')}
               </td>
-              <td class="hdr-cell">
+              <td class="hdr-cell ${res.arr ? 'hdr-ad-clickable' : ''}" ${res.arr ? `data-action="open-proc-modal" data-stage="${key}" data-role="arr" title="Cliquer pour voir ou choisir la procédure d'arrivée / percée"` : ''}>
                 <div class="mono" style="font-size:13px;font-weight:800;">→ ${esc(res.arr || '—')}</div>
                 <div style="font-size:9.5px;font-weight:600;color:var(--text-muted);">${esc(res.arrDesc || '')}</div>
+                ${activeArrProc
+                  ? `<div class="hdr-proc-badge">🛬 ${esc(activeArrProc.proc.n)} (+${activeArrProc.extraNm} Nm)</div>`
+                  : (arrProcs.length ? `<div class="hdr-proc-hint no-print">🛬 ${arrProcs.length} RNP/STAR</div>` : '')}
               </td>
               <td class="hdr-cell cream-cell">
                 <div style="font-size:9.5px;color:var(--text-muted);">Indicatif :</div>
@@ -531,6 +548,30 @@
             </div>
           </div>
           <div class="card-body">
+            <!-- Sélecteurs rapides Procédures IFR (100% hors-ligne eAIP SIA) -->
+            <div class="proc-selector-bar">
+              <div class="proc-sel-box">
+                <label>🛫 Proc. Départ — ${esc(res.dep || '—')} ${activeDepProc ? `<span class="proc-extra-tag">+${activeDepProc.extraNm} Nm</span>` : ''}</label>
+                <div style="display:flex;gap:4px;">
+                  <select class="cell-input" style="font-size:12px;min-height:34px;" data-bind="${key}.depProc" ${depProcs.length ? '' : 'disabled'}>
+                    <option value="">${depProcs.length ? 'Aucune (saisie manuelle)' : 'Aucune SID publiée (saisie manuelle)'}</option>
+                    ${depProcs.map(p => `<option value="${esc(p.id)}" ${st.depProc === p.id ? 'selected' : ''}>${esc(p.n)}${p.r ? ' • ' + esc(p.r) : ''} (${p.d} Nm)</option>`).join('')}
+                  </select>
+                  ${activeDepProc ? `<button type="button" class="btn btn-sm" style="min-height:34px;padding:0 8px;" data-action="open-proc-modal" data-stage="${key}" data-role="dep" title="Détail SID">👁</button>` : ''}
+                </div>
+              </div>
+              <div class="proc-sel-box">
+                <label>🛬 Proc. Arrivée / Percée — ${esc(res.arr || '—')} ${activeArrProc ? `<span class="proc-extra-tag">+${activeArrProc.extraNm} Nm</span>` : ''}</label>
+                <div style="display:flex;gap:4px;">
+                  <select class="cell-input" style="font-size:12px;min-height:34px;" data-bind="${key}.arrProc" ${arrProcs.length ? '' : 'disabled'}>
+                    <option value="">${arrProcs.length ? 'Aucune (saisie manuelle)' : 'Aucune RNP/STAR publiée (saisie manuelle)'}</option>
+                    ${arrProcs.map(p => `<option value="${esc(p.id)}" ${st.arrProc === p.id ? 'selected' : ''}>[${esc(p.t)}] ${esc(p.n)} (${p.d} Nm)</option>`).join('')}
+                  </select>
+                  ${activeArrProc ? `<button type="button" class="btn btn-sm" style="min-height:34px;padding:0 8px;" data-action="open-proc-modal" data-stage="${key}" data-role="arr" title="Détail Arrivée / Percée">👁</button>` : ''}
+                </div>
+              </div>
+            </div>
+
             <div class="flight-params">
               <div class="param-box">
                 <label>Conso croisière (${esc(unit)}/h)</label>

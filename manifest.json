@@ -1,0 +1,10 @@
+{
+  "name": "Log + Perfos FNC-CGR",
+  "short_name": "Log+Perfos",
+  "description": "Préparation de vol IFR/VFR, Navigation et Performances AS-555 Fennec & AS-532 Cougar — optimisé iPad mini",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f1f5f9",
+  "theme_color": "#0f2744",
+  "orientation": "any"
+}

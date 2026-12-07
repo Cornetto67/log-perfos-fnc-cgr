@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Log+Perfos">
+  <meta name="theme-color" content="#0f2744">
+  <title>Log + Perfos FNC-CGR — Préparation de Vol iPad mini</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="lib/leaflet.css">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <!-- Sticky Aviation Header & Exact Excel Workflow Tabs -->
+  <header class="topbar">
+    <div class="topbar-row">
+      <div class="brand">
+        <span class="brand-badge">FNC · CGR</span>
+        <span>Log + Perfos <span style="opacity:.65;font-weight:500;">v1.4</span></span>
+        <button type="button" id="top-airac-badge" class="airac-top-pill" title="État de la base AIRAC (cliquer pour gérer)"></button>
+      </div>
+      <div class="topbar-controls">
+        <select id="top-aircraft" aria-label="Type d'appareil"></select>
+        <button type="button" id="btn-night" class="tb-btn" title="Mode Nuit Cockpit">🌙 Nuit</button>
+        <button type="button" id="btn-print-dialog" class="tb-btn" title="Imprimer / Sélection multi-feuilles">🖨 Imprimer</button>
+      </div>
+    </div>
+
+    <!-- Primary 6 Excel Workflow Buttons -->
+    <nav class="nav-tabs" aria-label="Feuilles principales">
+      <button type="button" class="nav-tab active" data-tab="etape1">🧭 Log Étape 1</button>
+      <button type="button" class="nav-tab" data-tab="etape2">🧭 Log Étape 2</button>
+      <button type="button" class="nav-tab" data-tab="perfo1">📊 Perfos 1</button>
+      <button type="button" class="nav-tab" data-tab="perfo2">📊 Perfos 2</button>
+      <button type="button" class="nav-tab" data-tab="carton_ifr_1">📄 Carton IFR 1</button>
+      <button type="button" class="nav-tab" data-tab="carton_ifr_2">📄 Carton IFR 2</button>
+    </nav>
+
+    <!-- Secondary Excel Sheet Tabs Strip + Quick Map Launcher -->
+    <nav class="sheet-strip" aria-label="Autres onglets du classeur">
+      <button type="button" class="sheet-pill" data-action="open-full-map" data-stage="1" style="border-color:#60a5fa;color:#93c5fd;">🗺 Carte</button>
+      <button type="button" class="sheet-pill" data-tab="carton_vfr_1">VFR 1</button>
+      <button type="button" class="sheet-pill" data-tab="carton_vfr_2">VFR 2</button>
+      <button type="button" class="sheet-pill" data-tab="perfo_cieh_1">CIEH 1</button>
+      <button type="button" class="sheet-pill" data-tab="perfo_cieh_2">CIEH 2</button>
+      <button type="button" class="sheet-pill" data-tab="vol_form_1">Vol Form 1</button>
+      <button type="button" class="sheet-pill" data-tab="vol_form_2">Vol Form 2</button>
+      <button type="button" class="sheet-pill" data-tab="centrage_cougar">Centrage CGR</button>
+      <button type="button" class="sheet-pill" data-tab="fpl">FPL 1</button>
+      <button type="button" class="sheet-pill" data-tab="log_vierge">Log vierge</button>
+      <button type="button" class="sheet-pill" data-tab="trajets">Trajets</button>
+      <button type="button" class="sheet-pill" data-tab="points">Points / AIRAC</button>
+      <button type="button" class="sheet-pill" data-tab="machines">Machines</button>
+    </nav>
+  </header>
+
+  <!-- Main Dynamic Content -->
+  <main class="main-wrap" id="app-content">
+    <div class="card"><div class="card-body">Chargement des bases aéronautiques…</div></div>
+  </main>
+
+  <!-- Multi-Sheet Print Bundle -->
+  <div id="print-bundle" class="print-only"></div>
+
+  <!-- Modal & Toast Containers -->
+  <div id="modal-root"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- Local Leaflet & Offline Data Bundles -->
+  <script src="lib/leaflet.js"></script>
+  <script src="data/points.js"></script>
+  <script src="data/routes.js"></script>
+  <script src="data/aircraft.js"></script>
+  <script src="data/fennec_curves.js"></script>
+
+  <!-- Calculation Engines, WMM2025, AIRAC 2-Layer, Map & UI -->
+  <script src="js/wmm.js"></script>
+  <script src="js/airac.js"></script>
+  <script src="js/nav.js"></script>
+  <script src="js/fennec.js"></script>
+  <script src="js/cougar.js"></script>
+  <script src="js/map.js"></script>
+  <script src="js/views_core.js"></script>
+  <script src="js/views_extra.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+  </script>
+</body>
+</html>

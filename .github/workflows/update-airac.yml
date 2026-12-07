@@ -1,0 +1,38 @@
+name: Mise à jour Base AIRAC (SIA France + Frontaliers)
+
+on:
+  schedule:
+    # Vérifie tous les jeudis à 05h00 UTC (jour officiel de publication des cycles AIRAC 28j)
+    - cron: '0 5 * * 4'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-airac:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run AIRAC updater (SIA France + Bordering Countries)
+        run: python scripts/update_airac.py
+
+      - name: Commit updated AIRAC database if changed
+        run: |
+          git config user.name "AIRAC Bot"
+          git config user.email "airac-bot@users.noreply.github.com"
+          if [[ -n $(git status --porcelain data/) ]]; then
+            CYCLE=$(python -c "import json; print(json.load(open('data/airac_meta.json'))['cycle'])")
+            git add data/airac_points.json data/airac_meta.json data/points.js
+            git commit -m "AIRAC $CYCLE : mise à jour auto SIA France + pays frontaliers"
+            git push
+          else
+            echo "Aucune modification AIRAC détectée."
+          fi

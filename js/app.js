@@ -1,0 +1,1370 @@
+/* ==========================================================================
+   app.js — Contrôleur principal Log + Perfos FNC-CGR (iPad mini)
+   Liens inter-feuilles 100% fidèles au classeur Excel, cascades automatiques,
+   autocomplétion 6062 points, GPX, dialogue d'impression multi-feuilles
+   ========================================================================== */
+
+(function (global) {
+  'use strict';
+
+  const STORAGE_KEY = 'log_perfos_fnc_cgr_v2_state';
+  const STORAGE_DB_KEY = 'log_perfos_fnc_cgr_v1_db';
+
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+
+  function defaultFpl() {
+    return {
+      acid: 'FMYR', rules: 'I', flightType: 'M', acType: 'AS55', wake: 'L',
+      equip: 'SDFGRY/S', adep: 'LFMC', eobt: '1300', speed: 'N0110', level: 'A060',
+      route: 'LUC DCT CUERS DCT OB DCT POMEG DCT MTG DCT LACAZ',
+      ades: 'LFMV', eet: '0118', altn1: 'LFMC', altn2: '',
+      other: 'PBN/B2D2O2S1 OPR/ALAT RMK/TRAINING',
+      endurance: '0345', pob: '003', pic: '', color: 'VERT ARMEE',
+      struck: { S_P: true, S_D: true, S_J: true, D_D: true, D_C: true }
+    };
+  }
+
+  function createInitialState() {
+    const s = clone(global.APP_DEFAULT_STATE);
+    if (!s.etape1.regime) s.etape1.regime = s.regime || 'IFR';
+    if (!s.etape2.regime) s.etape2.regime = s.regime || 'IFR';
+    if (s.etape1.notes == null) s.etape1.notes = '';
+    if (s.etape2.notes == null) s.etape2.notes = '';
+    s.cougarCentrage = clone(global.CougarEngine.COUGAR_DEFAULT_CENTRAGE);
+    s.fpl = defaultFpl();
+    s.jdn = { etape1: {}, etape2: {} };
+    s.cartonIfr1 = { minima: ['', '', ''], access: ['', '', ''], compDl: ['', '', ''], compApi: ['', '', ''], panneDl: '' };
+    s.cartonIfr2 = { minima: ['', '', ''], access: ['', '', ''], compDl: ['', '', ''], compApi: ['', '', ''], panneDl: '' };
+    return s;
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const def = createInitialState();
+        const merged = Object.assign(def, parsed);
+        if (!merged.etape1.regime) merged.etape1.regime = merged.regime || 'IFR';
+        if (!merged.etape2.regime) merged.etape2.regime = merged.regime || 'IFR';
+        return merged;
+      }
+    } catch (e) { /* ignore */ }
+    return createInitialState();
+  }
+
+  function loadDb() {
+    const baseAirac = clone(global.APP_POINTS || []);
+    const baseMeta = global.APP_AIRAC_META ? clone(global.APP_AIRAC_META) : null;
+    const db = {
+      airacLayer: baseAirac,
+      localLayer: [],
+      airacMeta: baseMeta,
+      points: global.AiracEngine ? global.AiracEngine.mergeLayers(baseAirac, []) : baseAirac,
+      routes: clone(global.APP_ROUTES || []),
+      aircraft: clone(global.APP_AIRCRAFT || []),
+      fleet: clone(global.APP_FENNEC_FLEET || [])
+    };
+    try {
+      const raw = localStorage.getItem(STORAGE_DB_KEY);
+      if (raw) {
+        const saved = JSON.parse(raw);
+        if (Array.isArray(saved.localLayer)) db.localLayer = saved.localLayer;
+        if (Array.isArray(saved.routes)) db.routes = saved.routes;
+        if (Array.isArray(saved.aircraft) && saved.aircraft.length) db.aircraft = saved.aircraft;
+        if (Array.isArray(saved.fleet) && saved.fleet.length) db.fleet = saved.fleet;
+        db.points = global.AiracEngine.mergeLayers(db.airacLayer, db.localLayer);
+      }
+    } catch (e) { /* ignore */ }
+    return db;
+  }
+
+  let state = loadState();
+  let db = loadDb();
+  let ptsIndex = global.NavEngine.buildPointsIndex(db.points);
+
+  // Async hydrate persisted AIRAC Layer 1 + Local Layer 2 from IndexedDB (>50MB safe on iPad Safari)
+  async function hydrateAiracLayers() {
+    if (!global.AiracEngine) return;
+    const savedAirac = await global.AiracEngine.idbGet('airacLayer');
+    const savedLocal = await global.AiracEngine.idbGet('localLayer');
+    const savedMeta = await global.AiracEngine.idbGet('airacMeta');
+    let changed = false;
+    if (Array.isArray(savedAirac) && savedAirac.length > 100) {
+      // Only replace bundled layer if saved cycle is same or newer
+      const bundledDate = (db.airacMeta && db.airacMeta.updatedAt) || '';
+      const savedDate = (savedMeta && savedMeta.updatedAt) || '';
+      if (savedDate >= bundledDate) {
+        db.airacLayer = savedAirac;
+        if (savedMeta) db.airacMeta = savedMeta;
+        changed = true;
+      }
+    }
+    if (Array.isArray(savedLocal) && savedLocal.length) {
+      db.localLayer = savedLocal;
+      changed = true;
+    }
+    if (changed) {
+      db.points = global.AiracEngine.mergeLayers(db.airacLayer, db.localLayer);
+      ptsIndex = global.NavEngine.buildPointsIndex(db.points);
+      render();
+    }
+  }
+
+  const ui = {
+    tab: 'etape1',
+    perfoMachine: state.aircraftType.toUpperCase().includes('COUGAR') ? 'cougar' : 'fennec',
+    ciehCol: 0,
+    showJdn: false,
+    nightMode: localStorage.getItem('log_perfos_night') === '1',
+    routeSearch: '',
+    pointSearch: '',
+    pointType: 'ALL',
+    pointLayer: 'ALL',
+    modal: null
+  };
+
+  function saveState() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { /* quota */ }
+  }
+
+  function saveDb() {
+    if (global.AiracEngine) {
+      db.points = global.AiracEngine.mergeLayers(db.airacLayer, db.localLayer);
+      global.AiracEngine.idbSet('airacLayer', db.airacLayer);
+      global.AiracEngine.idbSet('localLayer', db.localLayer);
+      if (db.airacMeta) global.AiracEngine.idbSet('airacMeta', db.airacMeta);
+    }
+    ptsIndex = global.NavEngine.buildPointsIndex(db.points);
+    try {
+      // Store compact metadata + localLayer + routes/aircraft/fleet in localStorage (AIRAC lives in IndexedDB)
+      localStorage.setItem(STORAGE_DB_KEY, JSON.stringify({
+        localLayer: db.localLayer,
+        routes: db.routes,
+        aircraft: db.aircraft,
+        fleet: db.fleet
+      }));
+    } catch (e) { /* quota */ }
+  }
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+  }
+
+  function getByPath(obj, path) {
+    const parts = path.split('.');
+    let cur = obj;
+    for (let i = 0; i < parts.length; i++) {
+      if (cur == null) return undefined;
+      cur = cur[parts[i]];
+    }
+    return cur;
+  }
+
+  function setByPath(obj, path, val) {
+    const parts = path.split('.');
+    let cur = obj;
+    for (let i = 0; i < parts.length - 1; i++) {
+      const k = parts[i];
+      if (cur[k] == null) cur[k] = {};
+      cur = cur[k];
+    }
+    cur[parts[parts.length - 1]] = val;
+  }
+
+  // =========================================================================
+  // EXACT EXCEL LIVE CROSS-SHEET PROPAGATION
+  // 1) Feuil45/Feuil48 WorkSheet_Calculate: auto-sync airfield altitudes from Points
+  // 2) Perfo -> Perfo 2 and Depart -> Arrivee/Dgmt live cascade
+  // =========================================================================
+  let lastSyncedCodes = { e1: ['', '', ''], e2: ['', '', ''] };
+
+  function autoSyncAltitudesFromNav(forceAll = false) {
+    const nav = global.NavEngine.computeNavigation(state, db.aircraft, ptsIndex);
+    const pairs = [
+      { key: 'e1', codes: [nav.etape1.dep, nav.etape1.arr, nav.etape1.dgmtCode], fSt: state.fennec1, cSt: state.cougar1 },
+      { key: 'e2', codes: [nav.etape2.dep, nav.etape2.arr, nav.etape2.dgmtCode], fSt: state.fennec2, cSt: state.cougar2 }
+    ];
+    pairs.forEach(({ key, codes, fSt, cSt }) => {
+      codes.forEach((code, idx) => {
+        const up = (code || '').toUpperCase();
+        if (forceAll || up !== lastSyncedCodes[key][idx]) {
+          lastSyncedCodes[key][idx] = up;
+          if (!up) {
+            if (idx === 2) { fSt.cols[2].alt = 0; cSt.cols[2].alt = 0; }
+          } else {
+            const info = ptsIndex[up];
+            if (info && info.alt != null) {
+              fSt.cols[idx].alt = info.alt;
+              cSt.cols[idx].alt = info.alt;
+            }
+          }
+        }
+      });
+    });
+    // Exact Excel link: Perfo 2!D8 = Perfo!$F$8 and Perfos 2 Cougar!D4 = Perfos 1 Cougar!M4
+    if (nav.etape1.arr && nav.etape2.dep === nav.etape1.arr) {
+      state.fennec2.cols[0].alt = state.fennec1.cols[1].alt;
+      state.cougar2.cols[0].alt = state.cougar1.cols[1].alt;
+    }
+  }
+
+  // Exact Excel formula cascade when editing Perfo 1 / Perfo 2 / Cougar 1 / Cougar 2 inputs
+  function cascadePerfoEdit(path, oldVal, newVal) {
+    // Fennec crew/pax/fret/souteG/souteD/souteAR: D -> F & J, and Perfo 1 D -> Perfo 2 D,F,J
+    const mLoad = path.match(/^(fennec[12])\.(crew|pax|fret|souteG|souteD|souteAR)\.0$/);
+    if (mLoad) {
+      const [, stageKey, field] = mLoad;
+      [1, 2].forEach(c => {
+        if (state[stageKey][field][c] === oldVal) state[stageKey][field][c] = newVal;
+      });
+      if (stageKey === 'fennec1') {
+        [0, 1, 2].forEach(c => {
+          if (state.fennec2[field][c] === oldVal) state.fennec2[field][c] = newVal;
+        });
+      }
+      return;
+    }
+
+    // Fennec wind & windPct: D -> F & J, and Perfo 1 D -> Perfo 2 D,F,J
+    const mWind = path.match(/^(fennec[12])\.cols\.0\.(wind|windPct)$/);
+    if (mWind) {
+      const [, stageKey, prop] = mWind;
+      [1, 2].forEach(c => {
+        if (state[stageKey].cols[c][prop] === oldVal) state[stageKey].cols[c][prop] = newVal;
+      });
+      if (stageKey === 'fennec1') {
+        [0, 1, 2].forEach(c => {
+          if (state.fennec2.cols[c][prop] === oldVal) state.fennec2.cols[c][prop] = newVal;
+        });
+      }
+      return;
+    }
+
+    // Perfo 1 Arrivée Alt -> Perfo 2 Départ Alt (=Perfo!$F$8)
+    if (path === 'fennec1.cols.1.alt') {
+      state.fennec2.cols[0].alt = newVal;
+      return;
+    }
+    if (path === 'cougar1.cols.1.alt') {
+      state.cougar2.cols[0].alt = newVal;
+      return;
+    }
+
+    // Cougar helico / crew / payload: Depart -> Arr & Dgmt and Cougar 1 -> Cougar 2
+    const mCgr = path.match(/^(cougar[12])\.cols\.0\.(helico|crew|payload)$/);
+    if (mCgr) {
+      const [, stageKey, prop] = mCgr;
+      [1, 2].forEach(c => {
+        if (state[stageKey].cols[c][prop] === oldVal) state[stageKey].cols[c][prop] = newVal;
+      });
+      if (stageKey === 'cougar1') {
+        [0, 1, 2].forEach(c => {
+          if (state.cougar2.cols[c][prop] === oldVal) state.cougar2.cols[c][prop] = newVal;
+        });
+      }
+    }
+  }
+
+  function computeAll() {
+    autoSyncAltitudesFromNav(false);
+    const nav = global.NavEngine.computeNavigation(state, db.aircraft, ptsIndex);
+    const tail = db.fleet[state.fennecTailIndex] || db.fleet[0];
+    const f1 = global.FennecEngine.computeFennecPerfo(state.fennec1, nav.etape1, tail, state.density, nav.etape1.regime);
+    const f2 = global.FennecEngine.computeFennecPerfo(state.fennec2, nav.etape2, tail, state.density, nav.etape2.regime);
+    const c1 = global.CougarEngine.computeCougarPerfo(state.cougar1, nav.etape1, state.density);
+    const c2 = global.CougarEngine.computeCougarPerfo(state.cougar2, nav.etape2, state.density);
+    return { nav, f1, f2, c1, c2 };
+  }
+
+  function isCougarSelected() {
+    return state.aircraftType.toUpperCase().includes('COUGAR');
+  }
+
+  function renderTopBar() {
+    document.documentElement.classList.toggle('night-mode', ui.nightMode);
+    document.body.classList.toggle('night-mode', ui.nightMode);
+    const acSel = document.getElementById('top-aircraft');
+    if (acSel) {
+      acSel.innerHTML = db.aircraft.map(a =>
+        `<option value="${global.ViewsCore.esc(a.name)}" ${a.name === state.aircraftType ? 'selected' : ''}>${global.ViewsCore.esc(a.name)}</option>`
+      ).join('');
+    }
+    document.querySelectorAll('.nav-tab, .sheet-pill').forEach(t => {
+      t.classList.toggle('active', t.dataset.tab === ui.tab);
+    });
+    const nightBtn = document.getElementById('btn-night');
+    if (nightBtn) nightBtn.textContent = ui.nightMode ? '☀ Jour' : '🌙 Nuit';
+
+    const airacBtn = document.getElementById('top-airac-badge');
+    if (airacBtn && global.AiracEngine) {
+      const st = global.AiracEngine.evaluateMetaStatus(db.airacMeta);
+      const cyc = (db.airacMeta && db.airacMeta.cycle) || st.currentCycle.id;
+      airacBtn.textContent = st.state === 'ok' ? `AIRAC ${cyc}` : `AIRAC ${cyc} ⚠`;
+      airacBtn.classList.toggle('warn', st.state !== 'ok');
+    }
+  }
+
+  function renderSheetById(sheetId, models) {
+    const { nav, f1, f2, c1, c2 } = models;
+    const isCgr = isCougarSelected();
+
+    switch (sheetId) {
+      case 'etape1': return global.ViewsCore.renderLogView(1, state, nav, ui);
+      case 'etape2': return global.ViewsCore.renderLogView(2, state, nav, ui);
+      case 'perfo1': return global.ViewsCore.renderPerfoView(1, state, nav, f1, c1, db.fleet, ui);
+      case 'perfo2': return global.ViewsCore.renderPerfoView(2, state, nav, f2, c2, db.fleet, ui);
+      case 'carton_ifr_1': return global.ViewsExtra.renderCartonIFR(1, state, f1, c1, isCgr, nav.etape1);
+      case 'carton_ifr_2': return global.ViewsExtra.renderCartonIFR(2, state, f2, c2, isCgr, nav.etape2);
+      case 'carton_vfr_1': return global.ViewsExtra.renderCartonVFR(1, state, f1);
+      case 'carton_vfr_2': return global.ViewsExtra.renderCartonVFR(2, state, f2);
+      case 'perfo_cieh_1': return global.ViewsExtra.renderPerfoCIEH(1, f1, ui);
+      case 'perfo_cieh_2': return global.ViewsExtra.renderPerfoCIEH(2, f2, ui);
+      case 'vol_form_1': return global.ViewsExtra.renderVolForm(1, f1);
+      case 'vol_form_2': return global.ViewsExtra.renderVolForm(2, f2);
+      case 'centrage_cougar': return global.ViewsExtra.renderCentrageCougar(state);
+      case 'fpl': return global.ViewsExtra.renderFplView(state);
+      case 'log_vierge': return global.ViewsExtra.renderLogVierge();
+      case 'trajets': return global.ViewsExtra.renderTrajetsManager(db.routes, ui);
+      case 'points': return global.ViewsExtra.renderPointsManager(db.points, ui, {
+        meta: db.airacMeta,
+        airacCount: db.airacLayer.length,
+        localCount: db.localLayer.length
+      });
+      case 'machines': return global.ViewsExtra.renderMachinesManager(db.aircraft, db.fleet);
+      default: return global.ViewsCore.renderLogView(1, state, nav, ui);
+    }
+  }
+
+  function render(preserveFocus = false) {
+    let focusInfo = null;
+    if (preserveFocus && document.activeElement) {
+      const ae = document.activeElement;
+      const key = ae.dataset.bind || ae.dataset.uiSearch || ae.dataset.acBind || ae.dataset.flBind;
+      if (key) {
+        focusInfo = {
+          attr: ae.dataset.bind ? 'data-bind' : (ae.dataset.uiSearch ? 'data-ui-search' : (ae.dataset.acBind ? 'data-ac-bind' : 'data-fl-bind')),
+          key,
+          start: ae.selectionStart,
+          end: ae.selectionEnd
+        };
+      }
+    }
+
+    renderTopBar();
+    const models = computeAll();
+    const container = document.getElementById('app-content');
+    container.innerHTML = renderSheetById(ui.tab, models);
+
+    // Mount interactive Mini-Map on Log Étape 1 / Étape 2
+    if ((ui.tab === 'etape1' || ui.tab === 'etape2') && global.FlightMap) {
+      const stNum = ui.tab === 'etape1' ? 1 : 2;
+      requestAnimationFrame(() => global.FlightMap.mountMiniMap('mini-map-' + ui.tab, models.nav, stNum));
+    }
+
+    renderModal();
+
+    if (focusInfo) {
+      const next = container.querySelector(`[${focusInfo.attr}="${CSS.escape(focusInfo.key)}"]`);
+      if (next) {
+        next.focus();
+        try {
+          if (focusInfo.start != null && next.setSelectionRange) {
+            next.setSelectionRange(focusInfo.start, focusInfo.end);
+          }
+        } catch (e) { /* ignore */ }
+      }
+    }
+  }
+
+  // =========================================================================
+  // WAYPOINT LIVE AUTOCOMPLETE (instant search across 6,062 points)
+  // =========================================================================
+  function closeAutocomplete() {
+    document.querySelectorAll('.ac-list').forEach(el => el.remove());
+  }
+
+  function showAutocomplete(inputEl) {
+    closeAutocomplete();
+    const q = (inputEl.value || '').trim().toUpperCase();
+    if (q.length < 1) return;
+
+    const exact = [], prefix = [], contains = [];
+    for (let i = 0; i < db.points.length; i++) {
+      const p = db.points[i];
+      const code = String(p[0]).toUpperCase();
+      const desc = String(p[1] || '').toUpperCase();
+      if (code === q) exact.push(p);
+      else if (code.startsWith(q)) prefix.push(p);
+      else if (code.includes(q) || (q.length >= 2 && desc.includes(q))) contains.push(p);
+      if (exact.length + prefix.length >= 16) break;
+    }
+    const list = exact.concat(prefix, contains).slice(0, 12);
+    if (!list.length) return;
+
+    const wrap = inputEl.closest('.pt-cell-wrap');
+    if (!wrap) return;
+    const div = document.createElement('div');
+    div.className = 'ac-list';
+    div.innerHTML = list.map(p => `
+      <div class="ac-item" data-ac-pick="${global.ViewsCore.esc(p[0])}" data-target-bind="${global.ViewsCore.esc(inputEl.dataset.bind)}">
+        <div>
+          <span class="ac-code">${global.ViewsCore.esc(p[0])}</span>
+          <span class="pill pill-info" style="font-size:10px;margin-left:4px;">${global.ViewsCore.esc(p[2] || '')}</span>
+        </div>
+        <div class="ac-sub">${global.ViewsCore.esc(p[1] || '')}${p[7] ? '<br>' + global.ViewsCore.esc(p[7]) : ''}</div>
+      </div>
+    `).join('');
+    wrap.appendChild(div);
+  }
+
+  // =========================================================================
+  // MODALS (Route Loader, Point Editor, Multi-Sheet Print Dialog)
+  // =========================================================================
+  function renderModal() {
+    const root = document.getElementById('modal-root');
+    if (!ui.modal) {
+      root.innerHTML = '';
+      return;
+    }
+    const esc = global.ViewsCore.esc;
+
+    if (ui.modal.type === 'routes') {
+      const stage = ui.modal.stage;
+      const renderRouteItems = query => {
+        const q = (query || '').trim().toUpperCase();
+        const matches = db.routes.map((r, i) => ({ r, i })).filter(({ r }) =>
+          !q || (r.name || '').toUpperCase().includes(q)
+            || (r.dep || '').toUpperCase().includes(q)
+            || (r.arr || '').toUpperCase().includes(q)
+            || (r.pts || []).some(p => (p || '').toUpperCase().includes(q))
+        );
+        if (!matches.length) return '<p style="color:var(--text-muted);padding:8px 0;">Aucun trajet trouvé.</p>';
+        return matches.map(({ r, i }) => `
+          <button type="button" class="btn" style="justify-content:space-between;text-align:left;height:auto;padding:9px 10px;width:100%;"
+            data-action="load-route" data-idx="${i}" data-stage="${stage}">
+            <div style="min-width:0;flex:1;">
+              <div style="font-weight:800;">${esc(r.name)}</div>
+              <div class="mono" style="font-size:11px;color:var(--text-muted);white-space:normal;word-break:break-word;">${esc((r.pts || []).filter(Boolean).join(' → '))}</div>
+            </div>
+            <span class="pill pill-info">${esc(r.regime || 'IFR')}</span>
+          </button>
+        `).join('');
+      };
+
+      root.innerHTML = `
+        <div class="modal-backdrop">
+          <div class="modal-box">
+            <div class="modal-hdr">
+              <h3>📂 Charger un trajet dans ${stage === 'etape1' ? 'Étape 1' : 'Étape 2'} (${db.routes.length})</h3>
+              <button type="button" class="btn btn-sm" data-action="close-modal">✕</button>
+            </div>
+            <input type="search" id="modal-route-search" class="cell-input mb-8" placeholder="Filtrer par OACI ou nom (ex: LFMC, LFMV, LFTH...)" value="${esc(ui.modal.q || '')}">
+            <div id="modal-route-list" style="display:flex;flex-direction:column;gap:6px;">
+              ${renderRouteItems(ui.modal.q)}
+            </div>
+          </div>
+        </div>`;
+      const inp = document.getElementById('modal-route-search');
+      const listEl = document.getElementById('modal-route-list');
+      if (inp && listEl) {
+        inp.focus();
+        inp.oninput = e => {
+          ui.modal.q = e.target.value;
+          listEl.innerHTML = renderRouteItems(ui.modal.q);
+        };
+      }
+    } else if (ui.modal.type === 'point') {
+      const idx = ui.modal.idx;
+      const prefill = ui.modal.prefillCode || '';
+      const p = idx >= 0 ? db.points[idx] : [prefill, '', 'RNAV', '', '', '', '', '', '', ''];
+      root.innerHTML = `
+        <div class="modal-backdrop">
+          <div class="modal-box">
+            <div class="modal-hdr">
+              <h3>${idx >= 0 ? '✏ Modifier le point ' + esc(p[0]) : '📍 Nouveau point aéronautique'}</h3>
+              <button type="button" class="btn btn-sm" data-action="close-modal">✕</button>
+            </div>
+            <form id="point-form" style="display:grid;gap:8px;">
+              <div class="grid-2">
+                <div class="param-box"><label>Code (ex: LFMC, LUC)</label><input required class="cell-input upper mono" name="code" value="${esc(p[0])}"></div>
+                <div class="param-box"><label>Type</label>
+                  <select class="cell-input" name="type">
+                    ${['AD', 'Balise', 'RNAV', 'HP', 'ICAO', 'OTHER'].map(t => `<option value="${t}" ${p[2] === t ? 'selected' : ''}>${t}</option>`).join('')}
+                  </select>
+                </div>
+              </div>
+              <div class="param-box"><label>Description</label><input class="cell-input" name="desc" value="${esc(p[1])}"></div>
+              <div class="grid-2">
+                <div class="param-box"><label>Latitude (décimal ou DDMMSS,SN)</label><input required class="cell-input mono" name="lat" placeholder="43.3847 ou 432305N" value="${esc(p[3])}"></div>
+                <div class="param-box"><label>Longitude (décimal ou DDDMMSS,SE)</label><input required class="cell-input mono" name="lon" placeholder="6.3867 ou 0062312E" value="${esc(p[4])}"></div>
+              </div>
+              <div class="grid-3">
+                <div class="param-box"><label>Altitude (ft)</label><input type="number" class="cell-input num" name="alt" value="${esc(p[5])}"></div>
+                <div class="param-box"><label>Déclinaison (° auto si vide)</label><input type="number" step="0.1" class="cell-input num" name="dec" value="${esc(p[6])}"></div>
+                <div class="param-box"><label>Fréquence</label><input class="cell-input mono" name="freq" value="${esc(p[7])}"></div>
+              </div>
+              <div class="grid-2">
+                <div class="param-box"><label>DME (ex: 77X)</label><input class="cell-input upper mono" name="dme" value="${esc(p[8])}"></div>
+                <div class="param-box"><label>Type balise (VOR, NDB, ILS...)</label><input class="cell-input upper" name="btype" value="${esc(p[9])}"></div>
+              </div>
+              <div class="flex-between mt-8">
+                <button type="button" class="btn" data-action="close-modal">Annuler</button>
+                <button type="submit" class="btn btn-primary">💾 Enregistrer le point</button>
+              </div>
+            </form>
+          </div>
+        </div>`;
+      const form = document.getElementById('point-form');
+      if (form) {
+        form.onsubmit = e => {
+          e.preventDefault();
+          const fd = new FormData(form);
+          const code = String(fd.get('code') || '').trim().toUpperCase();
+          const lat = global.NavEngine.parseCoord(fd.get('lat'));
+          const lon = global.NavEngine.parseCoord(fd.get('lon'));
+          if (!code || lat == null || lon == null) {
+            showToast('Code et coordonnées valides requis !');
+            return;
+          }
+          const decRaw = String(fd.get('dec') || '').trim();
+          const dec = decRaw !== '' ? Number(decRaw) : global.NavEngine.estimateDeclination(lat, lon);
+          const altRaw = String(fd.get('alt') || '').trim();
+          const alt = altRaw !== '' ? Number(altRaw) : null;
+          const rec = [
+            code, String(fd.get('desc') || '').trim(), String(fd.get('type') || 'RNAV'),
+            lat, lon, alt, dec,
+            String(fd.get('freq') || '').trim(), String(fd.get('dme') || '').trim().toUpperCase(),
+            String(fd.get('btype') || '').trim().toUpperCase(),
+            'LOCAL'
+          ];
+          // Save into protected Layer 2 (localLayer) so AIRAC updates NEVER overwrite it!
+          const existLocalIdx = db.localLayer.findIndex(lp => lp && String(lp[0]).toUpperCase() === code);
+          if (existLocalIdx >= 0) db.localLayer[existLocalIdx] = rec;
+          else db.localLayer.unshift(rec);
+          saveDb();
+          autoSyncAltitudesFromNav(true);
+          saveState();
+          ui.modal = null;
+          render();
+          showToast(`Point ${code} enregistré en Couche Locale (protégée AIRAC)`);
+        };
+      }
+    } else if (ui.modal.type === 'print') {
+      const nav = global.NavEngine.computeNavigation(state, db.aircraft, ptsIndex);
+      const hasE2 = nav.etape2.hasRoute;
+      const items = [
+        { id: 'etape1', label: 'Etape 1 (Log de navigation)', checked: true, disabled: false },
+        { id: 'carton_ifr_1', label: 'Carton Perfo IFR 1', checked: true, disabled: false },
+        { id: 'etape2', label: 'Etape 2 (Log de navigation)', checked: hasE2, disabled: !hasE2 },
+        { id: 'carton_ifr_2', label: 'Carton Perfo IFR 2', checked: hasE2, disabled: !hasE2 },
+        { id: 'log_vierge', label: 'Log vierge', checked: false, disabled: false },
+        { id: 'perfo_cieh_1', label: 'Perfo CIEH 1', checked: false, disabled: false },
+        { id: 'carton_vfr_1', label: 'Carton Perfo VFR 1', checked: false, disabled: false },
+        { id: 'vol_form_1', label: 'Vol Form 1', checked: false, disabled: false },
+        { id: 'centrage_cougar', label: 'Centrage Cougar', checked: false, disabled: false },
+        { id: 'fpl', label: 'Plan de Vol (FPL 1)', checked: false, disabled: false }
+      ];
+      root.innerHTML = `
+        <div class="modal-backdrop">
+          <div class="modal-box">
+            <div class="modal-hdr">
+              <h3>🖨 Imprimer / Exporter en PDF (Sélection multi-feuilles)</h3>
+              <button type="button" class="btn btn-sm" data-action="close-modal">✕</button>
+            </div>
+            <form id="print-select-form">
+              <div class="opt-grid">
+                ${items.map(it => `
+                  <label class="opt-check ${it.checked ? 'checked' : ''}" style="${it.disabled ? 'opacity:.45;cursor:not-allowed;' : ''}">
+                    <input type="checkbox" name="sheets" value="${it.id}" ${it.checked ? 'checked' : ''} ${it.disabled ? 'disabled' : ''}>
+                    <span>${esc(it.label)}</span>
+                  </label>
+                `).join('')}
+              </div>
+              <div class="flex-between mt-8" style="margin-top:14px;">
+                <button type="button" class="btn" data-action="print-current-only">Feuille affichée uniquement</button>
+                <div class="flex-row">
+                  <button type="button" class="btn" data-action="close-modal">Annuler</button>
+                  <button type="submit" class="btn btn-primary">🖨 Imprimer sélection</button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>`;
+
+      const pForm = document.getElementById('print-select-form');
+      if (pForm) {
+        pForm.addEventListener('change', e => {
+          if (e.target.type === 'checkbox') {
+            e.target.closest('.opt-check').classList.toggle('checked', e.target.checked);
+          }
+        });
+        pForm.onsubmit = e => {
+          e.preventDefault();
+          const chosen = Array.from(pForm.querySelectorAll('input[name="sheets"]:checked')).map(cb => cb.value);
+          if (!chosen.length) { showToast('Sélectionnez au moins une feuille'); return; }
+          const models = computeAll();
+          const bundle = document.getElementById('print-bundle');
+          bundle.innerHTML = chosen.map(id => `<div class="print-page-break">${renderSheetById(id, models)}</div>`).join('');
+          ui.modal = null;
+          renderModal();
+          document.body.classList.add('printing-bundle');
+          setTimeout(() => {
+            window.print();
+            document.body.classList.remove('printing-bundle');
+          }, 80);
+        };
+      }
+    } else if (ui.modal.type === 'airac-diff') {
+      const { meta, diff, localPreserved } = ui.modal;
+      root.innerHTML = `
+        <div class="modal-backdrop">
+          <div class="modal-box">
+            <div class="modal-hdr">
+              <h3>📡 Mise à jour AIRAC ${esc(meta.cycle || '')} effectuée</h3>
+              <button type="button" class="btn btn-sm" data-action="close-modal">✕</button>
+            </div>
+            <div style="font-size:13px;line-height:1.5;">
+              <p style="margin:0 0 8px;"><strong>Source :</strong> ${esc(meta.source || '')}<br>
+              <strong>Validité :</strong> ${esc(meta.validFrom || '—')} → ${esc(meta.validUntil || '—')}</p>
+              <div class="grid-4 mb-8" style="text-align:center;">
+                <div class="card" style="margin:0;padding:8px;"><div class="val-big text-ok">+${diff.added}</div><div class="val-sub">Ajoutés</div></div>
+                <div class="card" style="margin:0;padding:8px;"><div class="val-big" style="color:var(--accent);">${diff.modified}</div><div class="val-sub">Modifiés</div></div>
+                <div class="card" style="margin:0;padding:8px;"><div class="val-big text-danger">-${diff.removed}</div><div class="val-sub">Supprimés</div></div>
+                <div class="card" style="margin:0;padding:8px;"><div class="val-big">${localPreserved}</div><div class="val-sub">Locaux préservés</div></div>
+              </div>
+              ${diff.impactedRoutes && diff.impactedRoutes.length ? `
+                <div class="disclaimer-banner" style="text-align:left;font-weight:600;">
+                  ⚠ <strong>Trajets impactés par des points supprimés :</strong>
+                  <ul style="margin:4px 0 0;padding-left:18px;">
+                    ${diff.impactedRoutes.map(ir => `<li><strong>${esc(ir.name)}</strong> : ${esc(ir.missing.join(', '))}</li>`).join('')}
+                  </ul>
+                </div>` : `<div class="pill pill-ok">✅ Aucun trajet sauvegardé impacté par cette mise à jour.</div>`}
+              <div class="flex-between mt-8" style="margin-top:14px;justify-content:flex-end;">
+                <button type="button" class="btn btn-primary" data-action="close-modal">Fermer</button>
+              </div>
+            </div>
+          </div>
+        </div>`;
+    }
+  }
+
+  // =========================================================================
+  // ACTIONS HANDLER
+  // =========================================================================
+  function loadRouteIntoStage(routeIdx, stageKey) {
+    const r = db.routes[routeIdx];
+    if (!r) return;
+    const st = state[stageKey];
+    for (let i = 0; i < 10; i++) {
+      st.pts[i].code = (r.pts && r.pts[i]) || '';
+      st.pts[i].freqSup = (r.freqSup && r.freqSup[i]) || '';
+      st.pts[i].freqInf = (r.freqInf && r.freqInf[i]) || '';
+    }
+    for (let i = 0; i < 9; i++) {
+      st.legs[i].distSupp = (r.distSupp && r.distSupp[i]) || 0;
+      st.legs[i].altPrev = (r.altPrev && r.altPrev[i]) || '';
+      st.legs[i].altMini = (r.altMini && r.altMini[i]) || '';
+    }
+    for (let i = 0; i < 5; i++) {
+      st.dgmtPts[i].code = (r.dgmtPts && r.dgmtPts[i]) || '';
+      st.dgmtPts[i].freqSup = (r.dgmtFreqSup && r.dgmtFreqSup[i]) || '';
+      st.dgmtPts[i].freqInf = (r.dgmtFreqInf && r.dgmtFreqInf[i]) || '';
+    }
+    for (let i = 0; i < 4; i++) {
+      st.dgmtLegs[i].distSupp = (r.dgmtDistSupp && r.dgmtDistSupp[i]) || 0;
+      st.dgmtLegs[i].altPrev = (r.dgmtAltPrev && r.dgmtAltPrev[i]) || '';
+      st.dgmtLegs[i].altMini = (r.dgmtAltMini && r.dgmtAltMini[i]) || '';
+    }
+    st.climbAlt = r.climbAlt || 0;
+    st.dgmtClimbAlt = r.dgmtClimbAlt || 0;
+    st.decOverride = r.decOverride != null ? r.decOverride : null;
+    if (r.regime) {
+      st.regime = r.regime;
+      const ac = db.aircraft.find(a => a.name === state.aircraftType) || db.aircraft[0];
+      st.reserveFinale = global.NavEngine.defaultFinalReserve(ac, st.regime, state.fuelUnit, state.consoCruise, state.density);
+    }
+
+    autoSyncAltitudesFromNav(true);
+    saveState();
+    ui.modal = null;
+    ui.tab = stageKey;
+    render();
+    showToast(`Trajet "${r.name}" chargé dans ${stageKey === 'etape1' ? 'Étape 1' : 'Étape 2'}`);
+  }
+
+  function handleAction(btn) {
+    const act = btn.dataset.action;
+    if (!act) return;
+
+    if (act === 'open-full-map') {
+      const models = computeAll();
+      const stNum = Number(btn.dataset.stage) || (ui.tab === 'etape2' ? 2 : 1);
+      if (global.FlightMap) global.FlightMap.openFullMap(models.nav, db.points, stNum);
+      return;
+    }
+    if (act === 'map-add-pt') {
+      const stageKey = btn.dataset.stage;
+      const code = (btn.dataset.code || '').trim().toUpperCase();
+      if (!code) return;
+      const st = state[stageKey];
+      const startSlot = stageKey === 'etape2' ? 1 : 0;
+      let placed = false;
+      for (let i = startSlot; i < 10; i++) {
+        if (!(st.pts[i].code || '').trim()) {
+          st.pts[i].code = code;
+          placed = true;
+          break;
+        }
+      }
+      if (!placed) {
+        showToast('Étape déjà pleine (10 points max)');
+        return;
+      }
+      saveState();
+      const models = computeAll();
+      render();
+      if (global.FlightMap && global.FlightMap.mapUi.isOpen) {
+        global.FlightMap.refreshFullRoutes(models.nav, db.points, false);
+      }
+      showToast(`Point ${code} ajouté à ${stageKey === 'etape1' ? 'Étape 1' : 'Étape 2'}`);
+      return;
+    }
+    if (act === 'sync-airac-remote') {
+      if (!global.AiracEngine) return;
+      showToast('Vérification de la base AIRAC distante…');
+      global.AiracEngine.fetchRemoteAirac().then(({ meta, points }) => {
+        const activeStages = [
+          { name: 'Log Étape 1 (actif)', codes: state.etape1.pts.concat(state.etape1.dgmtPts).map(p => p.code) },
+          { name: 'Log Étape 2 (actif)', codes: state.etape2.pts.concat(state.etape2.dgmtPts).map(p => p.code) }
+        ];
+        const diff = global.AiracEngine.computeDiffAndRouteImpact(db.airacLayer, points, db.routes, activeStages);
+        db.airacLayer = points;
+        db.airacMeta = meta;
+        saveDb();
+        ui.modal = { type: 'airac-diff', meta, diff, localPreserved: db.localLayer.length };
+        render();
+      }).catch(err => {
+        showToast('Sync AIRAC impossible : ' + (err.message || 'hors-ligne'));
+      });
+      return;
+    }
+    if (act === 'import-sia-xml') {
+      if (!global.AiracEngine) return;
+      pickFile('.xml', xmlText => {
+        try {
+          const { points, meta } = global.AiracEngine.parseSiaOrAixmXml(xmlText);
+          if (!points.length) { showToast('Aucun point SIA / AIXM trouvé dans ce XML'); return; }
+          const activeStages = [
+            { name: 'Log Étape 1 (actif)', codes: state.etape1.pts.concat(state.etape1.dgmtPts).map(p => p.code) },
+            { name: 'Log Étape 2 (actif)', codes: state.etape2.pts.concat(state.etape2.dgmtPts).map(p => p.code) }
+          ];
+          const diff = global.AiracEngine.computeDiffAndRouteImpact(db.airacLayer, points, db.routes, activeStages);
+          // Merge SIA points on top of existing border points so bordering countries stay available!
+          const byCode = Object.create(null);
+          db.airacLayer.forEach(p => { if (p && p[0]) byCode[String(p[0]).toUpperCase()] = p; });
+          points.forEach(p => { byCode[String(p[0]).toUpperCase()] = p; });
+          db.airacLayer = Object.values(byCode);
+          db.airacMeta = meta;
+          saveDb();
+          ui.modal = { type: 'airac-diff', meta, diff, localPreserved: db.localLayer.length };
+          render();
+        } catch (err) {
+          showToast('Erreur XML SIA : ' + err.message);
+        }
+      });
+      return;
+    }
+    if (act === 'close-modal') {
+      ui.modal = null;
+      renderModal();
+      return;
+    }
+    if (act === 'open-print-modal') {
+      ui.modal = { type: 'print' };
+      renderModal();
+      return;
+    }
+    if (act === 'print-current-only') {
+      ui.modal = null;
+      renderModal();
+      document.body.classList.remove('printing-bundle');
+      setTimeout(() => window.print(), 60);
+      return;
+    }
+    if (act === 'print') {
+      ui.modal = { type: 'print' };
+      renderModal();
+      return;
+    }
+    if (act === 'toggle-jdn') {
+      ui.showJdn = !ui.showJdn;
+      render();
+      return;
+    }
+    if (act === 'prefill-jdn') {
+      const stageKey = btn.dataset.stage;
+      const nav = global.NavEngine.computeNavigation(state, db.aircraft, ptsIndex)[stageKey];
+      const st = state[stageKey];
+      if (!state.jdn) state.jdn = {};
+      const boxMap = state.jdn[stageKey] || {};
+      let slot = 0;
+      for (let i = 0; i < 9 && slot < 8; i++) {
+        const seg = nav.main.segments[i];
+        const ptNext = nav.main.points[i + 1];
+        if (seg && seg.valid && ptNext && ptNext.code) {
+          boxMap[slot] = {
+            pt: ptNext.code,
+            rm: String(seg.rmDisp).padStart(3, '0') + '°',
+            cm: String(seg.cmDisp).padStart(3, '0') + '°',
+            vp: String(Math.round(st.vp || 110)),
+            vs: String(Math.round(seg.vs)),
+            dist: String(Math.round(seg.distTotal)),
+            hea: boxMap[slot]?.hea || '',
+            hrs: boxMap[slot]?.hrs || '',
+            ecart: boxMap[slot]?.ecart || ''
+          };
+          slot++;
+        }
+      }
+      state.jdn[stageKey] = boxMap;
+      saveState();
+      render();
+      showToast('Journal de Navigation rempli depuis le Log');
+      return;
+    }
+    if (act === 'clear-jdn') {
+      const stageKey = btn.dataset.stage;
+      if (!state.jdn) state.jdn = {};
+      state.jdn[stageKey] = {};
+      saveState();
+      render();
+      showToast('Journal de Navigation vidé (prêt pour impression vierge)');
+      return;
+    }
+    if (act === 'set-perfo-machine') {
+      ui.perfoMachine = btn.dataset.val;
+      render();
+      return;
+    }
+    if (act === 'set-cieh-col') {
+      ui.ciehCol = Number(btn.dataset.val);
+      render();
+      return;
+    }
+    if (act === 'goto-tab') {
+      ui.tab = btn.dataset.tab;
+      render();
+      return;
+    }
+    if (act === 'set-stage-regime') {
+      const stageKey = btn.dataset.stage;
+      const newReg = btn.dataset.val;
+      state[stageKey].regime = newReg;
+      if (stageKey === 'etape1') state.regime = newReg;
+      const ac = db.aircraft.find(a => a.name === state.aircraftType) || db.aircraft[0];
+      state[stageKey].reserveFinale = global.NavEngine.defaultFinalReserve(ac, newReg, state.fuelUnit, state.consoCruise, state.density);
+      saveState();
+      render();
+      return;
+    }
+    if (act === 'create-unknown-point') {
+      ui.modal = { type: 'point', idx: -1, prefillCode: btn.dataset.code || '' };
+      renderModal();
+      return;
+    }
+    if (act === 'open-routes-modal') {
+      ui.modal = { type: 'routes', stage: btn.dataset.stage, q: '' };
+      renderModal();
+      return;
+    }
+    if (act === 'load-route') {
+      loadRouteIntoStage(Number(btn.dataset.idx), btn.dataset.stage);
+      return;
+    }
+    if (act === 'delete-route') {
+      const idx = Number(btn.dataset.idx);
+      if (confirm(`Supprimer le trajet "${db.routes[idx]?.name}" ?`)) {
+        db.routes.splice(idx, 1);
+        saveDb();
+        render();
+        showToast('Trajet supprimé');
+      }
+      return;
+    }
+    if (act === 'save-route-prompt') {
+      const stageKey = btn.dataset.stage;
+      const nav = global.NavEngine.computeNavigation(state, db.aircraft, ptsIndex)[stageKey];
+      const defName = `${nav.dep || 'DEP'} - ${nav.arr || 'ARR'} (${nav.regime})`;
+      const name = prompt('Nom du trajet à sauvegarder :', defName);
+      if (!name) return;
+      const st = state[stageKey];
+      db.routes.unshift({
+        name: name.trim(),
+        date: new Date().toISOString().slice(0, 10),
+        dep: nav.dep, arr: nav.arr, dgmt: nav.dgmtCode,
+        pts: nav.main.points.map(p => p.code),
+        dgmtPts: nav.dgmt.points.map(p => p.code),
+        distSupp: st.legs.map(l => l.distSupp || 0),
+        dgmtDistSupp: st.dgmtLegs.map(l => l.distSupp || 0),
+        altPrev: st.legs.map(l => l.altPrev || ''),
+        altMini: st.legs.map(l => l.altMini || ''),
+        dgmtAltPrev: st.dgmtLegs.map(l => l.altPrev || ''),
+        dgmtAltMini: st.dgmtLegs.map(l => l.altMini || ''),
+        freqSup: st.pts.map(p => p.freqSup || ''),
+        freqInf: st.pts.map(p => p.freqInf || ''),
+        dgmtFreqSup: st.dgmtPts.map(p => p.freqSup || ''),
+        dgmtFreqInf: st.dgmtPts.map(p => p.freqInf || ''),
+        climbAlt: st.climbAlt, dgmtClimbAlt: st.dgmtClimbAlt,
+        decOverride: st.decOverride, regime: nav.regime
+      });
+      saveDb();
+      render();
+      showToast(`Trajet "${name.trim()}" sauvegardé !`);
+      return;
+    }
+    if (act === 'insert-pt') {
+      const st = state[btn.dataset.stage];
+      const idx = Number(btn.dataset.idx);
+      st.pts.splice(idx, 0, { code: '', freqSup: '', freqInf: '' });
+      st.pts.length = 10;
+      st.legs.splice(idx, 0, { distSupp: 0, altPrev: '', altMini: '' });
+      st.legs.length = 9;
+      saveState();
+      render();
+      return;
+    }
+    if (act === 'remove-pt') {
+      const st = state[btn.dataset.stage];
+      const idx = Number(btn.dataset.idx);
+      if (btn.dataset.block === 'dgmt') {
+        st.dgmtPts.splice(idx, 1);
+        st.dgmtPts.push({ code: '', freqSup: '', freqInf: '' });
+        st.dgmtLegs.splice(Math.max(0, idx - 1), 1);
+        st.dgmtLegs.push({ distSupp: 0, altPrev: '', altMini: '' });
+      } else {
+        st.pts.splice(idx, 1);
+        st.pts.push({ code: '', freqSup: '', freqInf: '' });
+        st.legs.splice(Math.max(0, idx - 1), 1);
+        st.legs.push({ distSupp: 0, altPrev: '', altMini: '' });
+      }
+      saveState();
+      render();
+      return;
+    }
+    if (act === 'reset-stage') {
+      const stageKey = btn.dataset.stage;
+      if (!confirm('Vider tous les points de cette étape ?')) return;
+      const st = state[stageKey];
+      st.pts.forEach(p => { p.code = ''; p.freqSup = ''; p.freqInf = ''; });
+      st.legs.forEach(l => { l.distSupp = 0; l.altPrev = ''; l.altMini = ''; });
+      st.dgmtPts.forEach(p => { p.code = ''; p.freqSup = ''; p.freqInf = ''; });
+      st.dgmtLegs.forEach(l => { l.distSupp = 0; l.altPrev = ''; l.altMini = ''; });
+      saveState();
+      render();
+      showToast('Étape réinitialisée');
+      return;
+    }
+    if (act === 'switch-fuel-unit') {
+      const toUnit = btn.dataset.unit;
+      const fromUnit = state.fuelUnit;
+      if (toUnit === fromUnit) return;
+      const ac = db.aircraft.find(a => a.name === state.aircraftType) || db.aircraft[0];
+      const conv = v => Math.round(global.NavEngine.convertFuel(v, fromUnit, toUnit, ac.pleinMaxL, state.density));
+      // Matching Feuil45.bas exact logic: if target is aircraft default unit, restore default table values
+      if (ac.unit === toUnit) {
+        state.consoCruise = ac.consoEco;
+        state.etape1.forfaitMr = ac.forfaitMr;
+        state.etape2.forfaitMr = 0;
+        state.etape1.reserveFinale = (state.etape1.regime === 'IFR') ? ac.qmsIfr : ac.qmsVfr;
+        state.etape2.reserveFinale = (state.etape2.regime === 'IFR') ? ac.qmsIfr : ac.qmsVfr;
+      } else {
+        state.consoCruise = conv(state.consoCruise);
+        ['etape1', 'etape2'].forEach(k => {
+          const s = state[k];
+          if (s.forfaitMr != null) s.forfaitMr = conv(s.forfaitMr);
+          if (s.reserveFinale != null) s.reserveFinale = conv(s.reserveFinale);
+        });
+      }
+      if (state.etape1.totalEmbarque != null) state.etape1.totalEmbarque = conv(state.etape1.totalEmbarque);
+      if (state.etape2.complementAvit != null) state.etape2.complementAvit = conv(state.etape2.complementAvit);
+      state.fuelUnit = toUnit;
+      saveState();
+      render();
+      showToast(`Unité carburant convertie en ${toUnit} (Étapes 1 & 2)`);
+      return;
+    }
+    if (act === 'set-max-fuel' || act === 'set-min-fuel') {
+      const stageKey = btn.dataset.stage;
+      const nav = global.NavEngine.computeNavigation(state, db.aircraft, ptsIndex)[stageKey];
+      state[stageKey].totalEmbarque = act === 'set-max-fuel'
+        ? Math.round(nav.fuel.maxCapInUnit)
+        : Math.ceil(nav.fuel.f6_totalMiniEtape * 10) / 10;
+      saveState();
+      render();
+      return;
+    }
+    if (act === 'sync-cougar-centrage') {
+      const res = global.CougarEngine.computeCougarCentrage(state.cougarCentrage);
+      ['cougar1', 'cougar2'].forEach(ck => {
+        state[ck].cols.forEach((c, idx) => {
+          c.helico = state.cougarCentrage.mve;
+          c.crew = res.totalCrew;
+          c.payload = res.totalPayload;
+          if (ck === 'cougar1' && idx === 0) c.fuelManual = res.totalFuel;
+        });
+      });
+      saveState();
+      ui.tab = 'perfo1';
+      ui.perfoMachine = 'cougar';
+      render();
+      showToast('Devis de masse Centrage Cougar appliqué aux Perfos Cougar');
+      return;
+    }
+    if (act === 'toggle-fpl-strike') {
+      const k = btn.dataset.key;
+      if (!state.fpl.struck) state.fpl.struck = {};
+      state.fpl.struck[k] = !state.fpl.struck[k];
+      saveState();
+      render();
+      return;
+    }
+    if (act === 'autofill-fpl') {
+      const stNum = Number(btn.dataset.stage);
+      const key = stNum === 1 ? 'etape1' : 'etape2';
+      const nav = global.NavEngine.computeNavigation(state, db.aircraft, ptsIndex);
+      const s = nav[key];
+      const st = state[key];
+      const ptsList = s.main.points.map(p => p.code).filter(Boolean);
+      const midPts = ptsList.slice(1, -1);
+      const eetMin = Math.round(s.main.totals.tc || 0);
+      const eetStr = String(Math.floor(eetMin / 60)).padStart(2, '0') + String(eetMin % 60).padStart(2, '0');
+      const endurMin = state.consoCruise > 0 ? Math.round((s.fuel.f8_totalEmbarque / state.consoCruise) * 60) : 0;
+      const endurStr = String(Math.floor(endurMin / 60)).padStart(2, '0') + String(endurMin % 60).padStart(2, '0');
+      const acMap = { FENNEC: 'AS55', COUGAR: 'AS32', CAIMAN: 'NH90', DAUPHIN: 'AS65', GAZELLE: 'GAZL', PUMA: 'PUMA', EC120: 'EC20', SENECA3: 'PA34' };
+      const acKey = Object.keys(acMap).find(k => state.aircraftType.toUpperCase().includes(k));
+
+      state.fpl.acid = (st.callsign || state.fpl.acid || 'FMYR').toUpperCase();
+      state.fpl.rules = s.regime === 'IFR' ? 'I' : 'V';
+      state.fpl.acType = acKey ? acMap[acKey] : 'AS55';
+      state.fpl.adep = s.dep || '';
+      state.fpl.ades = s.arr || '';
+      state.fpl.altn1 = s.dgmtCode || '';
+      state.fpl.speed = 'N' + String(Math.round(st.vp || 110)).padStart(4, '0');
+      state.fpl.level = st.climbAlt ? 'A' + String(Math.round(st.climbAlt / 100)).padStart(3, '0') : 'VFR';
+      state.fpl.route = midPts.length ? midPts.join(' DCT ') : 'DCT';
+      state.fpl.eet = eetStr;
+      state.fpl.endurance = endurStr;
+      state.fpl.eobt = (st.depTime || '1300').replace(/[^0-9]/g, '').padStart(4, '0').slice(0, 4);
+      saveState();
+      render();
+      showToast(`FPL pré-rempli depuis Étape ${stNum} !`);
+      return;
+    }
+    if (act === 'open-point-modal') {
+      ui.modal = { type: 'point', idx: Number(btn.dataset.idx) };
+      renderModal();
+      return;
+    }
+    if (act === 'delete-point') {
+      const idx = Number(btn.dataset.idx);
+      const pt = db.points[idx];
+      if (pt && confirm(`Supprimer le point ${pt[0]} ?`)) {
+        const code = String(pt[0]).toUpperCase();
+        db.localLayer = db.localLayer.filter(p => String(p[0]).toUpperCase() !== code);
+        db.airacLayer = db.airacLayer.filter(p => String(p[0]).toUpperCase() !== code);
+        saveDb();
+        render();
+        showToast(`Point ${code} supprimé`);
+      }
+      return;
+    }
+    if (act === 'add-aircraft') {
+      db.aircraft.push({ name: 'NOUVEL APPAREIL', unit: 'L', consoEco: 200, consoPmc: 220, pleinMaxL: 700, qmsIfr: 100, qmsVfr: 70, forfaitMr: 30, vpCruise: 110 });
+      saveDb();
+      render();
+      return;
+    }
+    if (act === 'add-fennec-tail') {
+      db.fleet.push({ num: '5600', imm: 'ZZ', mass: 1730, cg: 3.480 });
+      saveDb();
+      render();
+      return;
+    }
+    if (act === 'delete-fennec-tail') {
+      const idx = Number(btn.dataset.idx);
+      if (db.fleet.length > 1 && confirm(`Supprimer la machine ${db.fleet[idx].num}/${db.fleet[idx].imm} ?`)) {
+        db.fleet.splice(idx, 1);
+        if (state.fennecTailIndex >= db.fleet.length) state.fennecTailIndex = 0;
+        saveDb();
+        saveState();
+        render();
+      }
+      return;
+    }
+    if (act === 'export-gpx') {
+      const stageKey = btn.dataset.stage;
+      const nav = global.NavEngine.computeNavigation(state, db.aircraft, ptsIndex)[stageKey];
+      const codes = nav.main.points.map(p => p.code).filter(Boolean);
+      const xml = global.NavEngine.exportRouteToGPX(`${codes[0] || 'DEP'}-${codes[codes.length - 1] || 'ARR'}`, codes, ptsIndex);
+      downloadFile(xml, `route_${stageKey}.gpx`, 'application/gpx+xml');
+      showToast('Fichier GPX exporté !');
+      return;
+    }
+    if (act === 'import-gpx') {
+      const stageKey = btn.dataset.stage;
+      pickFile('.gpx,.xml', txt => {
+        const wpts = global.NavEngine.parseGPX(txt);
+        if (!wpts.length) { showToast('Aucun point GPX trouvé'); return; }
+        const st = state[stageKey];
+        st.pts.forEach(p => { p.code = ''; });
+        wpts.slice(0, 10).forEach((w, i) => {
+          const code = w.code || ('WPT' + (i + 1));
+          st.pts[i].code = code;
+          if (!ptsIndex[code] && !isNaN(w.lat) && !isNaN(w.lon)) {
+            db.points.unshift([code, 'Import GPX', 'RNAV', w.lat, w.lon, null, global.NavEngine.estimateDeclination(w.lat, w.lon), '', '', '']);
+          }
+        });
+        saveDb();
+        autoSyncAltitudesFromNav(true);
+        saveState();
+        render();
+        showToast(`${Math.min(10, wpts.length)} points importés depuis GPX`);
+      });
+      return;
+    }
+    if (act === 'export-dossier') {
+      downloadFile(JSON.stringify({ state, db: { routes: db.routes, aircraft: db.aircraft, fleet: db.fleet } }, null, 2),
+        `dossier_vol_${new Date().toISOString().slice(0, 10)}.json`, 'application/json');
+      showToast('Dossier de vol exporté (.json)');
+      return;
+    }
+    if (act === 'import-dossier') {
+      pickFile('.json', txt => {
+        try {
+          const parsed = JSON.parse(txt);
+          if (parsed.state) state = Object.assign(createInitialState(), parsed.state);
+          if (parsed.db) {
+            if (parsed.db.routes) db.routes = parsed.db.routes;
+            if (parsed.db.aircraft) db.aircraft = parsed.db.aircraft;
+            if (parsed.db.fleet) db.fleet = parsed.db.fleet;
+            saveDb();
+          }
+          saveState();
+          render();
+          showToast('Dossier de vol restauré !');
+        } catch (e) {
+          showToast('Fichier JSON invalide');
+        }
+      });
+      return;
+    }
+    if (act === 'factory-reset') {
+      if (confirm('Réinitialiser toutes les données (logs, perfos, bases) aux valeurs d\'origine du classeur Excel ?')) {
+        localStorage.removeItem(STORAGE_KEY);
+        localStorage.removeItem(STORAGE_DB_KEY);
+        state = createInitialState();
+        db = loadDb();
+        ptsIndex = global.NavEngine.buildPointsIndex(db.points);
+        lastSyncedCodes = { e1: ['', '', ''], e2: ['', '', ''] };
+        render();
+        showToast('Application réinitialisée aux valeurs d\'origine Excel');
+      }
+      return;
+    }
+  }
+
+  function downloadFile(content, filename, mime) {
+    const blob = new Blob([content], { type: mime });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 200);
+  }
+
+  function pickFile(accept, onText) {
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = accept;
+    inp.onchange = () => {
+      const f = inp.files[0];
+      if (!f) return;
+      const r = new FileReader();
+      r.onload = () => onText(String(r.result || ''));
+      r.readAsText(f);
+    };
+    inp.click();
+  }
+
+  // =========================================================================
+  // GLOBAL EVENT DELEGATION
+  // =========================================================================
+  function initEvents() {
+    // Top bar aircraft selector (exact Feuil45.bas lines 366-481 propagation!)
+    document.getElementById('top-aircraft').addEventListener('change', e => {
+      const newName = e.target.value;
+      const ac = db.aircraft.find(a => a.name === newName);
+      if (!ac) return;
+      state.aircraftType = ac.name;
+      state.fuelUnit = ac.unit;
+      state.consoCruise = ac.consoEco;
+      state.etape1.vp = ac.vpCruise;
+      state.etape1.dgmtVp = ac.vpCruise;
+      state.etape2.vp = ac.vpCruise;
+      state.etape2.dgmtVp = ac.vpCruise;
+      state.etape1.forfaitMr = ac.forfaitMr;
+      state.etape2.forfaitMr = 0;
+      state.etape1.reserveFinale = global.NavEngine.defaultFinalReserve(ac, state.etape1.regime, ac.unit, ac.consoEco, state.density);
+      state.etape2.reserveFinale = global.NavEngine.defaultFinalReserve(ac, state.etape2.regime, ac.unit, ac.consoEco, state.density);
+      const maxCap = global.NavEngine.convertFuel(ac.pleinMaxL, 'L', ac.unit, ac.pleinMaxL, state.density);
+      state.etape1.totalEmbarque = Math.round(maxCap);
+      ui.perfoMachine = ac.name.toUpperCase().includes('COUGAR') ? 'cougar' : 'fennec';
+      saveState();
+      render();
+      showToast(`Appareil : ${ac.name} (${ac.unit}, Vp ${ac.vpCruise} kt)`);
+    });
+
+    // Night mode
+    document.getElementById('btn-night').addEventListener('click', () => {
+      ui.nightMode = !ui.nightMode;
+      localStorage.setItem('log_perfos_night', ui.nightMode ? '1' : '0');
+      renderTopBar();
+    });
+
+    // Multi-sheet Print Dialog (exact UserFormImpression workflow)
+    document.getElementById('btn-print-dialog').addEventListener('click', () => {
+      ui.modal = { type: 'print' };
+      renderModal();
+    });
+
+    // Top-bar AIRAC status badge -> opens Points / AIRAC manager
+    const airacBadge = document.getElementById('top-airac-badge');
+    if (airacBadge) {
+      airacBadge.addEventListener('click', () => {
+        ui.tab = 'points';
+        render();
+      });
+    }
+
+    // Primary & Secondary Sheet Tabs (exclude action-only pills like 🗺 Carte)
+    document.querySelectorAll('.nav-tab[data-tab], .sheet-pill[data-tab]').forEach(t => {
+      t.addEventListener('click', () => {
+        ui.tab = t.dataset.tab;
+        if (ui.tab === 'perfo1' || ui.tab === 'perfo2') {
+          ui.perfoMachine = isCougarSelected() ? 'cougar' : 'fennec';
+        }
+        closeAutocomplete();
+        render();
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      });
+    });
+
+    // Click delegation (buttons + modal backdrop + autocomplete picks)
+    document.addEventListener('click', e => {
+      if (e.target.classList.contains('modal-backdrop')) {
+        ui.modal = null;
+        renderModal();
+        return;
+      }
+
+      const acItem = e.target.closest('.ac-item');
+      if (acItem) {
+        const code = acItem.dataset.acPick;
+        const bind = acItem.dataset.targetBind;
+        if (bind) {
+          setByPath(state, bind, code);
+          closeAutocomplete();
+          saveState();
+          render();
+        }
+        return;
+      }
+      if (!e.target.closest('.pt-cell-wrap')) closeAutocomplete();
+
+      const btn = e.target.closest('[data-action]');
+      if (btn) handleAction(btn);
+    });
+
+    // Live input delegation (preserves iPad keyboard focus)
+    const content = document.getElementById('app-content');
+
+    content.addEventListener('input', e => {
+      const el = e.target;
+      if (el.dataset.uiSearch) {
+        ui[el.dataset.uiSearch] = el.value;
+        render(true);
+        return;
+      }
+      if (el.dataset.ptInput) {
+        setByPath(state, el.dataset.bind, el.value.toUpperCase());
+        showAutocomplete(el);
+        return;
+      }
+      if (el.dataset.bind && el.type !== 'checkbox') {
+        const val = el.type === 'number'
+          ? (el.value === '' ? null : Number(el.value))
+          : el.value;
+        const oldVal = getByPath(state, el.dataset.bind);
+        setByPath(state, el.dataset.bind, val);
+        cascadePerfoEdit(el.dataset.bind, oldVal, val);
+        saveState();
+      }
+    });
+
+    content.addEventListener('change', e => {
+      const el = e.target;
+      if (el.dataset.uiSelect) {
+        ui[el.dataset.uiSelect] = el.value;
+        render();
+        return;
+      }
+      if (el.dataset.bindNum) {
+        state[el.dataset.bindNum] = Number(el.value);
+        saveState();
+        render();
+        return;
+      }
+      if (el.dataset.bind) {
+        let val;
+        if (el.type === 'checkbox') val = el.checked;
+        else if (el.type === 'number') val = el.value === '' ? null : Number(el.value);
+        else if (el.classList.contains('upper')) val = el.value.toUpperCase();
+        else val = el.value;
+        const oldVal = getByPath(state, el.dataset.bind);
+        setByPath(state, el.dataset.bind, val);
+        cascadePerfoEdit(el.dataset.bind, oldVal, val);
+        saveState();
+        render();
+        return;
+      }
+      if (el.dataset.acBind) {
+        const [idx, field] = el.dataset.acBind.split('.');
+        db.aircraft[Number(idx)][field] = el.type === 'number' ? Number(el.value) : el.value;
+        saveDb();
+        render();
+        return;
+      }
+      if (el.dataset.flBind) {
+        const [idx, field] = el.dataset.flBind.split('.');
+        db.fleet[Number(idx)][field] = el.type === 'number' ? Number(el.value) : el.value;
+        saveDb();
+        render();
+        return;
+      }
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    initEvents();
+    render();
+    hydrateAiracLayers();
+  });
+})(window);

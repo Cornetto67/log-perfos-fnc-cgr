@@ -1,0 +1,22 @@
+{
+  "cycle": "2612",
+  "validFrom": "2026-11-26",
+  "validUntil": "2026-12-23",
+  "updatedAt": "2026-12-07",
+  "count": 7327,
+  "siaCount": 0,
+  "borderAdded": 0,
+  "countries": [
+    "AD",
+    "BE",
+    "CH",
+    "DE",
+    "ES",
+    "FR",
+    "GB",
+    "IT",
+    "LU",
+    "MC"
+  ],
+  "source": "Base France SIA/Excel + Frontaliers BE/LU/DE/CH/IT/ES/GB (+0 pts)"
+}

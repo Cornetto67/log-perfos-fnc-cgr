@@ -57,65 +57,245 @@
 
   function renderCartonIFR(stage, state, fRes, cRes, isCougar, navStage) {
     const notesKey = 'cartonIfr' + stage;
-    const notes = state[notesKey] || {
-      minima: ['', '', ''], access: ['', '', ''], compDl: ['', '', ''], compApi: ['', '', ''], panneDl: ''
-    };
+    const rawNotes = state[notesKey] || {};
+    const visi = Array.isArray(rawNotes.visi) ? rawNotes.visi : ['', '... +1500m', 'J : 1500m\nN : 3km'];
+    const plafond = Array.isArray(rawNotes.plafond) ? rawNotes.plafond : ['', '... + 400ft', '…+200ft'];
+    const access = Array.isArray(rawNotes.access) ? rawNotes.access : ['', '', ''];
+    const compDl = Array.isArray(rawNotes.compDl) ? rawNotes.compDl : ['', '', ''];
+    const compApi = Array.isArray(rawNotes.compApi) ? rawNotes.compApi : ['', '', ''];
+    const panneDl = Array.isArray(rawNotes.panneDl)
+      ? rawNotes.panneDl
+      : [typeof rawNotes.panneDl === 'string' ? rawNotes.panneDl : '', '', ''];
+
     const cols = isCougar ? cRes.cols : fRes.cols;
+    const density = Number(state.density) || 0.79;
     const hasDgmt = navStage ? navStage.hasDgmt : true;
-    const col3 = (idx, html) => (idx === 2 && !hasDgmt) ? '<td class="center-col" style="color:var(--text-soft);">—</td>' : html;
-    const machineTitle = isCougar ? 'AS-532 COUGAR' : `AS-555 FENNEC (${fRes.tailObj?.num || ''}/${fRes.tailObj?.imm || ''})`;
+    const showCol = i => (i !== 2 || hasDgmt);
+    const terrainCodes = [
+      (navStage && navStage.dep) || cols[0].label || '',
+      (navStage && navStage.arr) || cols[1].label || '',
+      hasDgmt ? ((navStage && navStage.dgmtCode) || cols[2].label || '') : ''
+    ];
+    const machineTitle = isCougar
+      ? 'AS-532 COUGAR'
+      : `AS-555 FENNEC (${fRes.tailObj?.num || ''}/${fRes.tailObj?.imm || ''})`;
+
+    // Helper: exact Excel Mono DES % / L (Fennec) or (TR0= XX kg) (Cougar)
+    function fmtMonoDes(c, i) {
+      if (!showCol(i)) return `<td colspan="3" class="center-col muted-empty">—</td>`;
+      if (isCougar) {
+        const limKg = Math.round((c.fuelKg || 0) - ((c.totalMass || 0) - (c.m10Mono || 0)));
+        return `
+          <td class="center-col mono"><strong>${c.m10Mono} kg</strong></td>
+          <td class="center-col mono" style="font-size:11px;color:var(--text-muted);">(TR0=</td>
+          <td class="center-col mono">${limKg} kg)</td>`;
+      }
+      const massVal = typeof c.des1Mass === 'number' ? `${c.des1Mass} kg` : esc(c.des1Mass || '—');
+      let pctStr = '';
+      if (typeof c.des1Mass === 'number') {
+        const remL = Math.round(((c.totalFuelL - (c.mass - c.des1Mass) / density) / 10)) * 10;
+        const pct = Math.round((remL * 100) / 730);
+        pctStr = remL < 0 ? '—' : `${pct}%`;
+      }
+      const fuelStr = c.des1Fuel === 'OK' ? 'OK' : (c.des1Fuel || '');
+      return `
+        <td class="center-col mono"><strong>${massVal}</strong></td>
+        <td class="center-col mono">${pctStr}</td>
+        <td class="center-col mono"><strong>${esc(fuelStr)}</strong></td>`;
+    }
+
+    // Helper: exact Excel R7-8 Masse / centrage / Tr0 (3 sub-cols, 3rd sub-col stacked L + %)
+    function fmtMasseCgTr0(c, i) {
+      if (!showCol(i)) return `<td colspan="3" class="center-col muted-empty">—</td>`;
+      if (isCougar) {
+        const fuelKg = Math.round(c.fuelKg || 0);
+        const fuelL = Math.round(fuelKg / density);
+        return `
+          <td class="center-col mono"><strong>${c.totalMass} kg</strong></td>
+          <td class="center-col mono">—</td>
+          <td class="center-col mono cifr-stack">
+            <div class="cifr-stack-top">${fuelKg} kg</div>
+            <div class="cifr-stack-bot">${fuelL} L</div>
+          </td>`;
+      }
+      return `
+        <td class="center-col mono"><strong>${c.mass} kg</strong></td>
+        <td class="center-col mono ${c.cgOk ? '' : 'text-danger'}"><strong>${c.cg.toFixed(2)}</strong></td>
+        <td class="center-col mono cifr-stack">
+          <div class="cifr-stack-top">${c.totalFuelL} L</div>
+          <div class="cifr-stack-bot">${c.totalFuelPct}%</div>
+        </td>`;
+    }
+
+    // Helper: exact Excel R9 T° / Zp
+    function fmtTempZp(c, i) {
+      if (!showCol(i)) return `<td colspan="3" class="center-col muted-empty">—</td>`;
+      return `
+        <td class="center-col mono"><strong>${c.temp} °C</strong></td>
+        <td class="center-col" style="color:var(--text-soft);">/</td>
+        <td class="center-col mono"><strong>${c.zp} ft</strong></td>`;
+    }
+
+    // Helper: exact Excel R11 (Vz à N / pente %) & R13 (Vz à N-1 / pente %)
+    function fmtVzPente(c, i, isMono) {
+      if (!showCol(i)) return `<td colspan="3" class="center-col muted-empty">—</td>`;
+      const vz = isCougar
+        ? (isMono ? c.vzVyMono : c.vzVyBi)
+        : (isMono ? c.vz1_65 : c.vz2_65);
+      if (typeof vz !== 'number' || !Number.isFinite(vz)) {
+        return `<td colspan="2" class="center-col mono">${esc(vz || '—')}</td><td class="center-col mono">—</td>`;
+      }
+      const pente = Math.round(vz / 65);
+      const penteStr = isCougar ? `≈ ${pente} %` : `${pente} %`;
+      return `
+        <td colspan="2" class="center-col mono"><strong>${vz} ft/min</strong></td>
+        <td class="center-col mono"><strong>${penteStr}</strong></td>`;
+    }
 
     return `
-      <div class="card">
+      <div class="flex-between mb-8 no-print">
+        <div style="font-size:12.5px;color:var(--text-muted);">
+          Format fidèle au classeur Excel <strong>Carton Perfo IFR ${stage}</strong> — imprimable A4 Paysage
+        </div>
+        <button type="button" class="btn btn-sm btn-success" data-action="open-print-modal">📄 Exporter PDF A4</button>
+      </div>
+
+      <div class="card cifr-sheet">
         <div class="card-header navy-hdr">
           <span>CARTON PERFO IFR — ÉTAPE ${stage} — ${esc(machineTitle)}</span>
-          <span class="mono">${esc(cols[0].label)} → ${esc(cols[1].label)}${hasDgmt ? ' (Dég: ' + esc(cols[2].label) + ')' : ''}</span>
+          <span class="mono">${esc(terrainCodes[0] || '—')} → ${esc(terrainCodes[1] || '—')}${hasDgmt && terrainCodes[2] ? ' (Dég: ' + esc(terrainCodes[2]) + ')' : ''}</span>
         </div>
         <div class="table-scroll">
-          <table class="avi-table perfo-table">
+          <table class="cifr-table">
+            <colgroup>
+              <col style="width:11%;">
+              <col style="width:11%;">
+              <col style="width:9.5%;"><col style="width:7%;"><col style="width:9.5%;">
+              <col style="width:9.5%;"><col style="width:7%;"><col style="width:9.5%;">
+              <col style="width:9.5%;"><col style="width:7%;"><col style="width:9.5%;">
+            </colgroup>
             <thead>
+              <!-- R02: DÉPART | ÉTAPE 1/2 | DÉGAGEMENT -->
               <tr>
-                <th style="width:30%;text-align:left;">Paramètre</th>
-                <th class="col-dep">Départ : ${esc(cols[0].label)}</th>
-                <th class="col-arr">Arrivée : ${esc(cols[1].label)}</th>
-                <th class="col-deg">Dégagement : ${hasDgmt ? esc(cols[2].label) : '—'}</th>
+                <th colspan="2" class="cifr-corner"></th>
+                <th colspan="3" class="col-dep">DÉPART</th>
+                <th colspan="3" class="col-arr">ÉTAPE ${stage}</th>
+                <th colspan="3" class="col-deg">DÉGAGEMENT</th>
+              </tr>
+              <!-- R03: Terrain -->
+              <tr class="cifr-terrain-row">
+                <th colspan="2" class="cifr-lbl">Terrain</th>
+                <th colspan="3" class="mono cifr-ad">${esc(terrainCodes[0] || '—')}</th>
+                <th colspan="3" class="mono cifr-ad">${esc(terrainCodes[1] || '—')}</th>
+                <th colspan="3" class="mono cifr-ad">${esc(terrainCodes[2] || '—')}</th>
               </tr>
             </thead>
             <tbody>
-              <tr><td>Zp / T° / Vent</td>${cols.map((c, i) => col3(i, `<td class="center-col mono"><strong>${c.zp} ft</strong> / ${c.temp}°C / ${c.wind} kt</td>`)).join('')}</tr>
-              <tr><td>Masse Totale / Centrage</td>${cols.map((c, i) => col3(i, isCougar
-                ? `<td class="center-col mono"><strong>${c.totalMass} kg</strong> (M.corr ${c.masseCorr})</td>`
-                : `<td class="center-col mono"><strong>${c.mass} kg</strong> • CG ${c.cg.toFixed(3)} m ${c.cgOk ? '✅' : '⚠'}</td>`)).join('')}</tr>
-              ${!isCougar ? `
-                <tr><td>Masse max ZP Dégagée / Ponctuel</td>${cols.map((c, i) => col3(i, `<td class="center-col mono">${c.maxDeg} / ${c.maxPonc} kg</td>`)).join('')}</tr>
-                <tr><td>Statio Mono DES / HES (carbu lim.)</td>${cols.map((c, i) => col3(i, `<td class="center-col mono">${c.des1Mass} (${c.des1Fuel})<br>${c.hes1Mass} (${c.hes1Fuel})</td>`)).join('')}</tr>
-                <tr><td>DA50 / DAA / DF35 (m)</td>${cols.map((c, i) => col3(i, `<td class="center-col mono"><strong>${c.da50} / ${c.daa} / ${c.df35} m</strong></td>`)).join('')}</tr>
-                <tr><td>Vz 1 GTM 55 kt / 65 kt (ft/min)</td>${cols.map((c, i) => col3(i, `<td class="center-col mono"><strong>${c.vz1_55} / ${c.vz1_65}</strong></td>`)).join('')}</tr>
-                <tr><td>Altitude stabilisation (1 GTM 65 kt)</td>${cols.map((c, i) => col3(i, `<td class="center-col mono"><strong>${c.altiStab} ft</strong></td>`)).join('')}</tr>
-                <tr><td>DHV (Haut / Bas)</td>${cols.map((c, i) => col3(i, `<td class="center-col mono">${c.dhv.status === 'ACTIF' ? `<span class="text-danger">${c.dhv.high} / ${c.dhv.low} ft</span>` : 'OK'}</td>`)).join('')}</tr>
-              ` : `
-                <tr><td>Statio Mono 10ft / 15ft / HES</td>${cols.map((c, i) => col3(i, `<td class="center-col mono">${c.m10Mono} / ${c.m15Mono} / ${c.mHesMono} kg</td>`)).join('')}</tr>
-                <tr><td>DAA / DF35 / DHV</td>${cols.map((c, i) => col3(i, `<td class="center-col mono"><strong>${c.daa} m / ${c.df35} m / ${c.dhv} ft</strong></td>`)).join('')}</tr>
-                <tr><td>Vz Mono 45 kt / Vy</td>${cols.map((c, i) => col3(i, `<td class="center-col mono"><strong>${c.vz45Mono} / ${c.vzVyMono} ft/min</strong></td>`)).join('')}</tr>
-                <tr><td>Plafond PIU Mono Vz=0 / Vz=150</td>${cols.map((c, i) => col3(i, `<td class="center-col mono"><strong>${c.plafPiuMono0} / ${c.plafPiuMono150} ft</strong></td>`)).join('')}</tr>
-                <tr><td>VNE CAS / IAS</td>${cols.map((c, i) => col3(i, `<td class="center-col mono">${c.vneCas} / ${c.vneIas} kt</td>`)).join('')}</tr>
-              `}
-              <tr class="perfo-section-row"><td colspan="4">Décision Opérationnelle IFR (éditable)</td></tr>
+              <!-- R04: Minima MTO | Visi (RVR) -->
               <tr>
-                <td>Minima MTO terrain</td>
-                ${[0, 1, 2].map(i => `<td><input type="text" class="cell-input center" placeholder="ex: 200ft / 800m" data-bind="${notesKey}.minima.${i}" value="${esc(notes.minima[i] || '')}"></td>`).join('')}
+                <td rowspan="2" class="cifr-lbl center-col">Minima<br>MTO</td>
+                <td class="cifr-sublbl">Visi (RVR)</td>
+                ${[0, 1, 2].map(i => `
+                  <td colspan="3" class="cream-cell">
+                    <textarea rows="2" class="cifr-ta center" placeholder="${i === 0 ? 'm / RVR' : ''}"
+                      data-bind="${notesKey}.visi.${i}">${esc(visi[i] || '')}</textarea>
+                  </td>`).join('')}
               </tr>
+              <!-- R05: Plafond -->
               <tr>
-                <td>Accessibilité (CAT / Proc.)</td>
-                ${[0, 1, 2].map(i => `<td><input type="text" class="cell-input center" placeholder="ILS / RNP / LOC" data-bind="${notesKey}.access.${i}" value="${esc(notes.access[i] || '')}"></td>`).join('')}
+                <td class="cifr-sublbl">Plafond</td>
+                ${[0, 1, 2].map(i => `
+                  <td colspan="3" class="cream-cell">
+                    <input type="text" class="cifr-inp center" placeholder="${i === 0 ? 'ft' : ''}"
+                      data-bind="${notesKey}.plafond.${i}" value="${esc(plafond[i] || '')}">
+                  </td>`).join('')}
               </tr>
+              <!-- R06: Accessibilité (+/-1h) Minima préparation -->
               <tr>
-                <td>Compatible D/L / D/L-API</td>
-                ${[0, 1, 2].map(i => `<td><input type="text" class="cell-input center" placeholder="OUI / NON" data-bind="${notesKey}.compDl.${i}" value="${esc(notes.compDl[i] || '')}"></td>`).join('')}
+                <td colspan="2" class="cifr-lbl">Accessibilité (+/-1h)<br><span style="font-weight:500;">Minima préparation</span></td>
+                ${[0, 1, 2].map(i => `
+                  <td colspan="3" class="cream-cell">
+                    <textarea rows="3" class="cifr-ta" placeholder="Procédure / Minima / +/-1h…"
+                      data-bind="${notesKey}.access.${i}">${esc(access[i] || '')}</textarea>
+                  </td>`).join('')}
               </tr>
+              <!-- R07-R08: Masse / centrage / Tr0 -->
               <tr>
-                <td>Stratégie Panne au D/L (Notes)</td>
-                <td colspan="3"><input type="text" class="cell-input" placeholder="Ex: Axe piste 270°, montée 65 kt vers sécurité 3500 ft..." data-bind="${notesKey}.panneDl" value="${esc(notes.panneDl || '')}"></td>
+                <td colspan="2" class="cifr-lbl">Masse / centrage / Tr0</td>
+                ${[0, 1, 2].map(i => fmtMasseCgTr0(cols[i], i)).join('')}
+              </tr>
+              <!-- R09: T° / Zp -->
+              <tr>
+                <td colspan="2" class="cifr-lbl">T° / Zp</td>
+                ${[0, 1, 2].map(i => fmtTempZp(cols[i], i)).join('')}
+              </tr>
+              <!-- R10: Mono DES -->
+              <tr>
+                <td colspan="2" class="cifr-lbl">Mono DES</td>
+                ${[0, 1, 2].map(i => fmtMonoDes(cols[i], i)).join('')}
+              </tr>
+              <!-- R11: Vz à N / pente % -->
+              <tr>
+                <td colspan="2" class="cifr-lbl">Vz à N / pente %</td>
+                ${[0, 1, 2].map(i => fmtVzPente(cols[i], i, false)).join('')}
+              </tr>
+              <!-- R12: Compatible D/L -->
+              <tr>
+                <td colspan="2" class="cifr-lbl">Compatible D/L</td>
+                ${[0, 1, 2].map(i => `
+                  <td colspan="3" class="cream-cell">
+                    <input type="text" class="cifr-inp center" placeholder="OUI / NON"
+                      data-bind="${notesKey}.compDl.${i}" value="${esc(compDl[i] || '')}">
+                  </td>`).join('')}
+              </tr>
+              <!-- R13: Vz à N-1 / pente % -->
+              <tr>
+                <td colspan="2" class="cifr-lbl">Vz à N-1 / pente %</td>
+                ${[0, 1, 2].map(i => fmtVzPente(cols[i], i, true)).join('')}
+              </tr>
+              <!-- R14: Compatible D/L-API -->
+              <tr>
+                <td colspan="2" class="cifr-lbl">Compatible D/L-API</td>
+                ${[0, 1, 2].map(i => `
+                  <td colspan="3" class="cream-cell">
+                    <input type="text" class="cifr-inp center" placeholder="OUI / NON"
+                      data-bind="${notesKey}.compApi.${i}" value="${esc(compApi[i] || '')}">
+                  </td>`).join('')}
+              </tr>
+              <!-- R15: D.A.A ou Tc -->
+              <tr>
+                <td colspan="2" class="cifr-lbl">D.A.A ou Tc</td>
+                ${[0, 1, 2].map(i => showCol(i)
+                  ? `<td colspan="3" class="center-col mono"><strong>${typeof cols[i].daa === 'number' ? cols[i].daa + ' m' : esc(cols[i].daa || '—')}</strong></td>`
+                  : `<td colspan="3" class="center-col muted-empty">—</td>`).join('')}
+              </tr>
+              <!-- R16: Panne D/L (TdP, procéd, dégagement) -->
+              <tr>
+                <td colspan="2" class="cifr-lbl">Panne D/L<br><span style="font-weight:500;">(TdP, procéd, dégagement)</span></td>
+                ${[0, 1, 2].map(i => `
+                  <td colspan="3" class="cream-cell">
+                    <textarea rows="2" class="cifr-ta" placeholder="TdP / procédure / dégagement…"
+                      data-bind="${notesKey}.panneDl.${i}">${esc(panneDl[i] || '')}</textarea>
+                  </td>`).join('')}
+              </tr>
+              <!-- R17: Dist. arrêt DA50 -->
+              <tr>
+                <td colspan="2" class="cifr-lbl">Dist. arrêt DA50</td>
+                ${[0, 1, 2].map(i => {
+                  if (!showCol(i)) return `<td colspan="3" class="center-col muted-empty">—</td>`;
+                  if (isCougar) return `<td colspan="3" class="center-col muted-empty"></td>`;
+                  const v = cols[i].da50;
+                  return `<td colspan="3" class="center-col mono"><strong>${typeof v === 'number' ? v + ' m' : esc(v || '—')}</strong></td>`;
+                }).join('')}
+              </tr>
+              <!-- R18: ALTI STAB. N-1 -->
+              <tr>
+                <td colspan="2" class="cifr-lbl">ALTI STAB. N-1</td>
+                ${[0, 1, 2].map(i => {
+                  if (!showCol(i)) return `<td colspan="3" class="center-col muted-empty">—</td>`;
+                  const v = isCougar ? cols[i].plafPiuMono0 : cols[i].altiStab;
+                  return `<td colspan="3" class="center-col mono"><strong>${typeof v === 'number' ? v + ' ft' : esc(v || '—')}</strong></td>`;
+                }).join('')}
               </tr>
             </tbody>
           </table>

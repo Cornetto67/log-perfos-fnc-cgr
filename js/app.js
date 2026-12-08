@@ -39,8 +39,22 @@
     s.cougarCentrage = clone(global.CougarEngine.COUGAR_DEFAULT_CENTRAGE);
     s.fpl = defaultFpl();
     s.jdn = { etape1: {}, etape2: {} };
-    s.cartonIfr1 = { minima: ['', '', ''], access: ['', '', ''], compDl: ['', '', ''], compApi: ['', '', ''], panneDl: '' };
-    s.cartonIfr2 = { minima: ['', '', ''], access: ['', '', ''], compDl: ['', '', ''], compApi: ['', '', ''], panneDl: '' };
+    s.cartonIfr1 = {
+      visi: ['', '... +1500m', 'J : 1500m\nN : 3km'],
+      plafond: ['', '... + 400ft', '…+200ft'],
+      access: ['', '', ''],
+      compDl: ['', '', ''],
+      compApi: ['', '', ''],
+      panneDl: ['', '', '']
+    };
+    s.cartonIfr2 = {
+      visi: ['', '... +1500m', 'J : 1500m\nN : 3km'],
+      plafond: ['', '... + 400ft', '…+200ft'],
+      access: ['', '', ''],
+      compDl: ['', '', ''],
+      compApi: ['', '', ''],
+      panneDl: ['', '', '']
+    };
     return s;
   }
 
@@ -53,6 +67,16 @@
         const merged = Object.assign(def, parsed);
         if (!merged.etape1.regime) merged.etape1.regime = merged.regime || 'IFR';
         if (!merged.etape2.regime) merged.etape2.regime = merged.regime || 'IFR';
+        ['cartonIfr1', 'cartonIfr2'].forEach(ck => {
+          const cur = merged[ck] || {};
+          if (!Array.isArray(cur.visi)) cur.visi = ['', '... +1500m', 'J : 1500m\nN : 3km'];
+          if (!Array.isArray(cur.plafond)) cur.plafond = ['', '... + 400ft', '…+200ft'];
+          if (!Array.isArray(cur.access)) cur.access = ['', '', ''];
+          if (!Array.isArray(cur.compDl)) cur.compDl = ['', '', ''];
+          if (!Array.isArray(cur.compApi)) cur.compApi = ['', '', ''];
+          if (!Array.isArray(cur.panneDl)) cur.panneDl = [typeof cur.panneDl === 'string' ? cur.panneDl : '', '', ''];
+          merged[ck] = cur;
+        });
         return merged;
       }
     } catch (e) { /* ignore */ }

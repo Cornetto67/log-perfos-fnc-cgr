@@ -30,14 +30,17 @@ jobs:
       - name: Run SIA eAIP IFR Procedures updater (SID / STAR / RNP)
         run: python scripts/update_procedures.py
 
+      - name: Run SIA eAIP IFR Airways updater (ENR 3.2)
+        run: python scripts/update_airways.py
+
       - name: Commit updated AIRAC database if changed
         run: |
           git config user.name "AIRAC Bot"
           git config user.email "airac-bot@users.noreply.github.com"
           if [[ -n $(git status --porcelain data/) ]]; then
             CYCLE=$(python -c "import json; print(json.load(open('data/airac_meta.json'))['cycle'])")
-            git add data/airac_points.json data/airac_meta.json data/points.js data/procedures.json data/procedures.js
-            git commit -m "AIRAC $CYCLE : mise à jour auto points + procédures IFR SIA France"
+            git add data/airac_points.json data/airac_meta.json data/points.js data/procedures.json data/procedures.js data/airways.json data/airways.js
+            git commit -m "AIRAC $CYCLE : mise à jour auto points + procédures + airways SIA France"
             git push
           else
             echo "Aucune modification AIRAC détectée."

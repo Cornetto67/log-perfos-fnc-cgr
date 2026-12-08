@@ -382,7 +382,7 @@
     // Mount interactive Mini-Map on Log Étape 1 / Étape 2
     if ((ui.tab === 'etape1' || ui.tab === 'etape2') && global.FlightMap) {
       const stNum = ui.tab === 'etape1' ? 1 : 2;
-      requestAnimationFrame(() => global.FlightMap.mountMiniMap('mini-map-' + ui.tab, models.nav, stNum));
+      requestAnimationFrame(() => global.FlightMap.mountMiniMap('mini-map-' + ui.tab, models.nav, stNum, db.points));
     }
 
     renderModal();
@@ -1548,6 +1548,13 @@
         render();
       });
     }
+
+    window.addEventListener('flightmap-closed', () => {
+      if ((ui.tab === 'etape1' || ui.tab === 'etape2') && global.FlightMap) {
+        const models = computeAll();
+        global.FlightMap.mountMiniMap('mini-map-' + ui.tab, models.nav, ui.tab === 'etape1' ? 1 : 2, db.points);
+      }
+    });
 
     // Primary & Secondary Sheet Tabs (exclude action-only pills like 🗺 Carte)
     document.querySelectorAll('.nav-tab[data-tab], .sheet-pill[data-tab]').forEach(t => {

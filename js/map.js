@@ -168,44 +168,57 @@
       L.polyline(dLatLngs, { color: colorDgmt, weight: interactive ? 3 : 2.5, opacity: 0.9, dashArray: '8 6' }).addTo(grp);
     }
 
-    // Active IFR Procedures (SID / STAR / RNP) — distinct magenta/purple dashed style!
+    // Active IFR Procedures — 3 distinct visual styles: SID (violet), STAR (cyan), Percée IAP (magenta solid)
     const procs = navStage && navStage.procedures;
     if (opts.showProcs !== false && procs) {
+      // Optional visual link between end of STAR and start of IAP if they differ
+      if (procs.starToIapLink && procs.starToIapLink.length === 2) {
+        L.polyline(procs.starToIapLink, {
+          color: '#9333ea',
+          weight: interactive ? 2.2 : 1.5,
+          opacity: 0.78,
+          dashArray: '4 6',
+          interactive: false
+        }).addTo(grp);
+      }
+
       [
-        { item: procs.dep, col: '#9333ea', tag: 'SID' },
-        { item: procs.arr, col: '#c026d3', tag: 'ARR/RNP' }
-      ].forEach(({ item, col }) => {
+        { item: procs.dep, col: '#7c3aed', dash: '10 5', tag: 'SID' },
+        { item: procs.star, col: '#0891b2', dash: '12 5', tag: 'STAR' },
+        { item: procs.iap, col: '#db2777', dash: null, tag: 'PERCÉE' }
+      ].forEach(({ item, col, dash, tag }) => {
         if (!item) return;
         if (item.mainLatLngs && item.mainLatLngs.length >= 2) {
           // Outer white halo for crisp readability over OACI-VFR chart
-          L.polyline(item.mainLatLngs, { color: '#ffffff', weight: interactive ? 6 : 4, opacity: 0.75, interactive: false }).addTo(grp);
-          const pl = L.polyline(item.mainLatLngs, {
+          L.polyline(item.mainLatLngs, { color: '#ffffff', weight: interactive ? 6.5 : 4.2, opacity: 0.82, interactive: false }).addTo(grp);
+          const polyOpts = {
             color: col,
-            weight: interactive ? 3.5 : 2.5,
-            opacity: 0.96,
-            dashArray: '10 5'
-          }).addTo(grp);
+            weight: interactive ? (dash ? 3.5 : 4) : 2.6,
+            opacity: 0.96
+          };
+          if (dash) polyOpts.dashArray = dash;
+          const pl = L.polyline(item.mainLatLngs, polyOpts).addTo(grp);
           if (interactive) {
             pl.bindPopup(`
               <div style="font-size:12px;line-height:1.35;">
-                <strong style="color:${col};">${item.proc.t} • ${item.proc.n}</strong><br>
+                <strong style="color:${col};">${tag} (${item.proc.t}) • ${item.proc.n}</strong><br>
                 Terrain : <b>${item.icao}</b> ${item.proc.r ? '• ' + item.proc.r : ''}<br>
-                Longueur : <b>${item.procNm} Nm</b> • Surlongueur Log : <b>+${item.extraNm} Nm</b>
+                Longueur : <b>${item.procNm} Nm</b>
               </div>
             `);
           }
           item.mainLatLngs.forEach(ll => bounds.push(ll));
         }
-        // Missed approach (for RNP) in thin pink dotted line
+        // Missed approach (for IAP) in thin pink dotted line
         if (item.missedLatLngs && item.missedLatLngs.length >= 2) {
           L.polyline(item.missedLatLngs, {
-            color: '#ec4899',
-            weight: interactive ? 2.2 : 1.5,
-            opacity: 0.85,
+            color: '#f472b6',
+            weight: interactive ? 2.4 : 1.5,
+            opacity: 0.9,
             dashArray: '3 5'
           }).addTo(grp);
         }
-        // Procedure waypoint markers (IAF, IF, FAF, MAPt, SID fixes)
+        // Procedure waypoint markers (SID / STAR / IAF, IF, FAF, MAPt)
         if (item.markers && item.markers.length) {
           item.markers.forEach(mk => {
             const pm = L.circleMarker([mk.lat, mk.lon], {
@@ -432,12 +445,14 @@
       </div>
       <div id="map-fs-canvas" class="map-fs-canvas"></div>
       <div class="map-fs-legend">
-        <span><i style="background:#1d4ed8;"></i> Étape 1</span>
-        <span><i style="background:#ea580c;border-style:dashed;"></i> Dégagement 1</span>
-        <span><i style="background:#15803d;"></i> Étape 2</span>
-        <span><i style="background:#d97706;border-style:dashed;"></i> Dégagement 2</span>
-        <span><i style="background:#c026d3;border-style:dashed;"></i> Procédure SID / RNP</span>
-        <span style="margin-left:auto;opacity:.8;">Fond OACI-VFR © IGN • 100 % Hors-ligne</span>
+        <span><i style="background:#1d4ed8;"></i> Ét.1</span>
+        <span><i style="background:#ea580c;border-style:dashed;"></i> Dgmt 1</span>
+        <span><i style="background:#15803d;"></i> Ét.2</span>
+        <span><i style="background:#d97706;border-style:dashed;"></i> Dgmt 2</span>
+        <span><i style="background:#7c3aed;border-style:dashed;"></i> SID</span>
+        <span><i style="background:#0891b2;border-style:dashed;"></i> STAR</span>
+        <span><i style="background:#db2777;"></i> Percée</span>
+        <span style="margin-left:auto;opacity:.8;">OACI-VFR © IGN • 100 % Hors-ligne</span>
       </div>
     `;
 

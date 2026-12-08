@@ -31,9 +31,11 @@
     if (s.etape1.notes == null) s.etape1.notes = '';
     if (s.etape2.notes == null) s.etape2.notes = '';
     if (s.etape1.depProc == null) s.etape1.depProc = '';
-    if (s.etape1.arrProc == null) s.etape1.arrProc = '';
+    if (s.etape1.starProc == null) s.etape1.starProc = '';
+    if (s.etape1.iapProc == null) s.etape1.iapProc = '';
     if (s.etape2.depProc == null) s.etape2.depProc = '';
-    if (s.etape2.arrProc == null) s.etape2.arrProc = '';
+    if (s.etape2.starProc == null) s.etape2.starProc = '';
+    if (s.etape2.iapProc == null) s.etape2.iapProc = '';
     s.cougarCentrage = clone(global.CougarEngine.COUGAR_DEFAULT_CENTRAGE);
     s.fpl = defaultFpl();
     s.jdn = { etape1: {}, etape2: {} };
@@ -586,27 +588,58 @@
         { id: 'centrage_cougar', label: 'Centrage Cougar', checked: false, disabled: false },
         { id: 'fpl', label: 'Plan de Vol (FPL 1)', checked: false, disabled: false }
       ];
+      const depCode = nav.etape1.dep || 'VOL';
+      const arrCode = (hasE2 && nav.etape2.arr) ? nav.etape2.arr : (nav.etape1.arr || 'LOG');
+      const defPdfName = `Log_Perfos_${depCode}-${arrCode}_${new Date().toISOString().slice(0, 10)}.pdf`;
+      const pdfReady = ui.modal.pdfResult || null;
+
       root.innerHTML = `
         <div class="modal-backdrop">
-          <div class="modal-box">
+          <div class="modal-box" style="max-width:620px;">
             <div class="modal-hdr">
-              <h3>🖨 Imprimer / Exporter en PDF (Sélection multi-feuilles)</h3>
+              <div>
+                <h3 style="margin:0;">📄 Exporter en PDF A4 Paysage / Imprimer</h3>
+                <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">
+                  Génération PDF 100 % hors-ligne — prêt à envoyer par Mail ou AirDrop depuis l'iPad
+                </div>
+              </div>
               <button type="button" class="btn btn-sm" data-action="close-modal">✕</button>
             </div>
             <form id="print-select-form">
               <div class="opt-grid">
-                ${items.map(it => `
-                  <label class="opt-check ${it.checked ? 'checked' : ''}" style="${it.disabled ? 'opacity:.45;cursor:not-allowed;' : ''}">
-                    <input type="checkbox" name="sheets" value="${it.id}" ${it.checked ? 'checked' : ''} ${it.disabled ? 'disabled' : ''}>
-                    <span>${esc(it.label)}</span>
-                  </label>
-                `).join('')}
+                ${items.map(it => {
+                  const isChk = ui.modal.selectedSheets ? ui.modal.selectedSheets.includes(it.id) : it.checked;
+                  return `
+                    <label class="opt-check ${isChk ? 'checked' : ''}" style="${it.disabled ? 'opacity:.45;cursor:not-allowed;' : ''}">
+                      <input type="checkbox" name="sheets" value="${it.id}" ${isChk ? 'checked' : ''} ${it.disabled ? 'disabled' : ''}>
+                      <span>${esc(it.label)}</span>
+                    </label>`;
+                }).join('')}
               </div>
-              <div class="flex-between mt-8" style="margin-top:14px;">
-                <button type="button" class="btn" data-action="print-current-only">Feuille affichée uniquement</button>
+
+              <div id="pdf-status-zone">
+                ${pdfReady ? `
+                  <div class="pdf-ready-box">
+                    <div style="font-weight:800;font-size:13.5px;color:#15803d;margin-bottom:6px;">
+                      ✅ PDF prêt (${pdfReady.pages} page${pdfReady.pages > 1 ? 's' : ''} A4 Paysage) — ${esc(pdfReady.filename)}
+                    </div>
+                    <div class="flex-row" style="gap:8px;">
+                      ${pdfReady.canNativeShare ? `<button type="button" class="btn btn-success" id="btn-pdf-share">📤 Envoyer par Mail / Partager (iPad)</button>` : ''}
+                      <button type="button" class="btn btn-primary" id="btn-pdf-download">⬇ Télécharger le PDF</button>
+                      <a href="${pdfReady.url}" target="_blank" rel="noopener" class="btn">👁 Ouvrir le PDF</a>
+                    </div>
+                  </div>
+                ` : ''}
+              </div>
+
+              <div class="flex-between mt-8" style="margin-top:14px;flex-wrap:wrap;gap:8px;">
                 <div class="flex-row">
-                  <button type="button" class="btn" data-action="close-modal">Annuler</button>
-                  <button type="submit" class="btn btn-primary">🖨 Imprimer sélection</button>
+                  <button type="button" class="btn btn-sm" id="btn-browser-print" title="Dialogue d'impression natif du navigateur">🖨 Impr. directe</button>
+                  <button type="button" class="btn btn-sm" data-action="print-current-only">Feuille affichée</button>
+                </div>
+                <div class="flex-row">
+                  <button type="button" class="btn" data-action="close-modal">Fermer</button>
+                  <button type="submit" class="btn btn-primary" id="btn-gen-pdf">📄 Générer le PDF</button>
                 </div>
               </div>
             </form>
@@ -620,21 +653,81 @@
             e.target.closest('.opt-check').classList.toggle('checked', e.target.checked);
           }
         });
-        pForm.onsubmit = e => {
+
+        // Wire already-generated PDF buttons if present
+        if (pdfReady) {
+          const shareBtn = document.getElementById('btn-pdf-share');
+          if (shareBtn) {
+            shareBtn.onclick = () => {
+              global.PdfExport.triggerNativeShare(pdfReady.blob, pdfReady.filename).catch(err => {
+                if (err && err.name !== 'AbortError') showToast('Partage annulé — utilisez Télécharger le PDF');
+              });
+            };
+          }
+          const dlBtn = document.getElementById('btn-pdf-download');
+          if (dlBtn) dlBtn.onclick = () => global.PdfExport.triggerDownload(pdfReady.url, pdfReady.filename);
+        }
+
+        // Primary Submit -> Generate real 100% offline A4 Landscape PDF!
+        pForm.onsubmit = async e => {
           e.preventDefault();
           const chosen = Array.from(pForm.querySelectorAll('input[name="sheets"]:checked')).map(cb => cb.value);
           if (!chosen.length) { showToast('Sélectionnez au moins une feuille'); return; }
-          const models = computeAll();
-          const bundle = document.getElementById('print-bundle');
-          bundle.innerHTML = chosen.map(id => `<div class="print-page-break">${renderSheetById(id, models)}</div>`).join('');
-          ui.modal = null;
-          renderModal();
-          document.body.classList.add('printing-bundle');
-          setTimeout(() => {
-            window.print();
-            document.body.classList.remove('printing-bundle');
-          }, 80);
+          if (!global.PdfExport) { showToast('Module PDF indisponible'); return; }
+
+          const genBtn = document.getElementById('btn-gen-pdf');
+          const statusZone = document.getElementById('pdf-status-zone');
+          if (genBtn) { genBtn.disabled = true; genBtn.textContent = '⏳ Génération PDF…'; }
+          if (statusZone) statusZone.innerHTML = '<div class="pdf-progress-box">⏳ Préparation des feuilles A4 Paysage…</div>';
+
+          try {
+            if (ui.modal && ui.modal.pdfResult && ui.modal.pdfResult.url) {
+              URL.revokeObjectURL(ui.modal.pdfResult.url);
+            }
+            const models = computeAll();
+            const labelMap = Object.fromEntries(items.map(it => [it.id, it.label]));
+            const sheetList = chosen.map(id => ({ id, label: labelMap[id] || id, html: renderSheetById(id, models) }));
+
+            const result = await global.PdfExport.generateMultiSheetPdf(sheetList, defPdfName, (idx, tot, lbl) => {
+              if (statusZone) statusZone.innerHTML = `<div class="pdf-progress-box">⏳ Rendu page ${idx}/${tot} : ${esc(lbl)}…</div>`;
+            });
+
+            // Keep modal open with Share (Mail/iPad) + Download + Open buttons!
+            ui.modal = { type: 'print', selectedSheets: chosen, pdfResult: result };
+            renderModal();
+            if (!result.canNativeShare) {
+              // On PC browsers without Web Share files, automatically start download too
+              global.PdfExport.triggerDownload(result.url, result.filename);
+              showToast(`PDF généré et téléchargé (${result.pages} p.)`);
+            } else {
+              showToast(`PDF prêt (${result.pages} p.) — touchez Envoyer par Mail / Partager`);
+            }
+          } catch (err) {
+            if (genBtn) { genBtn.disabled = false; genBtn.textContent = '📄 Générer le PDF'; }
+            if (statusZone) statusZone.innerHTML = `<div style="color:var(--danger-text);font-size:12px;margin-top:8px;">Erreur PDF : ${esc(err.message || err)}</div>`;
+          }
         };
+
+        // Secondary fixed native browser print (waits for afterprint before cleaning up!)
+        const brBtn = document.getElementById('btn-browser-print');
+        if (brBtn) {
+          brBtn.onclick = () => {
+            const chosen = Array.from(pForm.querySelectorAll('input[name="sheets"]:checked')).map(cb => cb.value);
+            if (!chosen.length) { showToast('Sélectionnez au moins une feuille'); return; }
+            const models = computeAll();
+            const bundle = document.getElementById('print-bundle');
+            bundle.innerHTML = chosen.map(id => `<div class="print-page-break">${renderSheetById(id, models)}</div>`).join('');
+            ui.modal = null;
+            renderModal();
+            document.body.classList.add('printing-bundle');
+            const cleanup = () => {
+              document.body.classList.remove('printing-bundle');
+              window.removeEventListener('afterprint', cleanup);
+            };
+            window.addEventListener('afterprint', cleanup);
+            setTimeout(() => { window.print(); }, 120);
+          };
+        }
       }
     } else if (ui.modal.type === 'proc') {
       const { stageKey, role } = ui.modal;
@@ -642,107 +735,173 @@
       const nav = global.NavEngine.computeNavigation(state, db.aircraft, ptsIndex)[stageKey];
       const icao = role === 'dep' ? nav.dep : nav.arr;
       const adDesc = role === 'dep' ? nav.depDesc : nav.arrDesc;
-      const avail = global.ProcEngine
-        ? (role === 'dep' ? global.ProcEngine.getDepProcedures(icao) : global.ProcEngine.getArrProcedures(icao))
-        : [];
-      const active = nav.procedures ? (role === 'dep' ? nav.procedures.dep : nav.procedures.arr) : null;
-      const bindField = role === 'dep' ? 'depProc' : 'arrProc';
-      const titleRole = role === 'dep' ? '🛫 Procédure de Départ (SID)' : '🛬 Procédure d\'Arrivée / Percée (STAR / RNP)';
 
-      root.innerHTML = `
-        <div class="modal-backdrop">
-          <div class="modal-box" style="max-width:680px;">
-            <div class="modal-hdr">
-              <div>
-                <h3 style="margin:0;">${titleRole}</h3>
-                <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">
-                  <strong>${esc(icao || '—')}</strong>${adDesc ? ' — ' + esc(adDesc) : ''} • Base eAIP SIA 100 % hors-ligne
+      const renderLegsTable = (procObj, accentCol) => `
+        <div class="table-wrap" style="max-height:190px;overflow:auto;border:1px solid var(--border);border-radius:8px;margin-top:8px;">
+          <table class="proc-legs-table">
+            <thead>
+              <tr><th>#</th><th>Waypoint</th><th>Leg</th><th>Rm</th><th>Dist</th><th>Altitude</th><th>Pente / Rmk</th></tr>
+            </thead>
+            <tbody>
+              ${procObj.legsDetail.map((lg, idx) => `
+                <tr>
+                  <td class="center mono">${idx + 1}</td>
+                  <td class="mono" style="font-weight:800;">${esc(lg.wp)}</td>
+                  <td class="center mono" style="color:var(--text-muted);">${esc(lg.path)}</td>
+                  <td class="center mono">${lg.mag != null ? String(lg.mag).padStart(3, '0') + '°' : '—'}</td>
+                  <td class="center mono">${lg.dist != null ? lg.dist + ' Nm' : '—'}</td>
+                  <td class="center mono">${esc(lg.altStr || '—')}</td>
+                  <td class="center mono" style="color:${accentCol};font-weight:700;">${esc(lg.vert || '')}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+        ${procObj.missedLegs && procObj.missedLegs.length ? `
+          <div style="margin-top:6px;padding:6px 10px;border-radius:7px;background:rgba(219,39,119,.08);border:1px dashed #db2777;font-size:11.5px;">
+            <strong style="color:#be185d;">↩ Remise de gaz :</strong>
+            ${procObj.missedLegs.map(ml => `${esc(ml.wp)}${ml.altStr ? ' (' + esc(ml.altStr) + ')' : ''}`).join(' → ')}
+          </div>
+        ` : ''}
+        ${procObj.proc.u ? `<div style="margin-top:6px;"><a href="${esc(procObj.proc.u)}" target="_blank" rel="noopener" class="btn btn-sm">📄 Carte PDF SIA (si en ligne)</a></div>` : ''}
+      `;
+
+      if (role === 'dep') {
+        const depAvail = global.ProcEngine ? global.ProcEngine.getDepProcedures(icao) : [];
+        const activeDep = nav.procedures ? nav.procedures.dep : null;
+
+        root.innerHTML = `
+          <div class="modal-backdrop">
+            <div class="modal-box" style="max-width:680px;">
+              <div class="modal-hdr">
+                <div>
+                  <h3 style="margin:0;">🛫 Procédure de Départ (SID)</h3>
+                  <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">
+                    <strong>${esc(icao || '—')}</strong>${adDesc ? ' — ' + esc(adDesc) : ''} • Base eAIP SIA 100 % hors-ligne
+                  </div>
                 </div>
+                <button type="button" class="btn btn-sm" data-action="close-modal">✕</button>
               </div>
-              <button type="button" class="btn btn-sm" data-action="close-modal">✕</button>
+              <div style="margin-bottom:10px;">
+                <label style="display:block;font-size:11.5px;font-weight:700;color:var(--text-muted);margin-bottom:4px;">
+                  SID publiées (${depAvail.length}) :
+                </label>
+                <select id="proc-dep-select" class="cell-input" style="font-size:13px;min-height:38px;" ${depAvail.length ? '' : 'disabled'}>
+                  <option value="">${depAvail.length ? 'Aucune — départ direct / saisie manuelle' : 'Aucune SID publiée sur ce terrain (saisie manuelle)'}</option>
+                  ${depAvail.map(p => `<option value="${esc(p.id)}" ${st.depProc === p.id ? 'selected' : ''}>${esc(p.n)}${p.r ? ' • ' + esc(p.r) : ''} (${p.d} Nm)</option>`).join('')}
+                </select>
+              </div>
+              ${activeDep ? `
+                <div class="proc-summary-grid">
+                  <div class="proc-stat"><span>SID</span><strong style="color:#7c3aed;">${esc(activeDep.proc.n)}</strong></div>
+                  <div class="proc-stat"><span>Longueur SID</span><strong>${activeDep.procNm} Nm</strong></div>
+                  <div class="proc-stat"><span>Directe Log</span><strong>${activeDep.directNm} Nm</strong></div>
+                  <div class="proc-stat"><span>Surlongueur Log</span><strong style="color:#7c3aed;">+${activeDep.extraNm} Nm</strong></div>
+                </div>
+                ${renderLegsTable(activeDep, '#7c3aed')}
+              ` : `
+                <div style="padding:12px;border-radius:8px;background:var(--surface-alt);font-size:12.5px;color:var(--text-muted);">
+                  ${depAvail.length
+                    ? 'Choisissez une SID ci-dessus pour calculer la surlongueur de départ et la tracer en violet sur la carte.'
+                    : 'Aucune SID civile publiée pour ce terrain (terrain militaire ou VFR). La case <strong>dist supp.</strong> reste en saisie manuelle.'}
+                </div>
+              `}
+              <div class="flex-between mt-8" style="margin-top:12px;">
+                <button type="button" class="btn btn-sm btn-primary" data-action="open-full-map" data-stage="${stageKey === 'etape2' ? 2 : 1}">🗺 Voir sur la carte</button>
+                <button type="button" class="btn btn-sm" data-action="close-modal">Fermer</button>
+              </div>
             </div>
+          </div>`;
 
-            <div style="margin-bottom:12px;">
-              <label style="display:block;font-size:11.5px;font-weight:700;color:var(--text-muted);margin-bottom:4px;">
-                Sélectionner une procédure publiée (${avail.length} disponible${avail.length > 1 ? 's' : ''}) :
-              </label>
-              <select id="proc-modal-select" class="cell-input" style="font-size:13px;min-height:38px;" ${avail.length ? '' : 'disabled'}>
-                <option value="">${avail.length ? 'Aucune — saisie manuelle de dist supp.' : 'Aucune procédure publiée sur ce terrain (saisie manuelle)'}</option>
-                ${avail.map(p => `<option value="${esc(p.id)}" ${st[bindField] === p.id ? 'selected' : ''}>[${esc(p.t)}] ${esc(p.n)}${p.r ? ' • ' + esc(p.r) : ''} (${p.d} Nm)</option>`).join('')}
-              </select>
-            </div>
+        const dSel = document.getElementById('proc-dep-select');
+        if (dSel) {
+          dSel.addEventListener('change', () => {
+            state[stageKey].depProc = dSel.value;
+            saveState();
+            render();
+          });
+        }
+      } else {
+        // ARRIVAL MODAL: TWO SEPARATE, INDEPENDENT SECTIONS -> 1) STAR (optional) + 2) PERCÉE (RNP / ILS / VOR / NDB)
+        const starAvail = global.ProcEngine ? global.ProcEngine.getStarProcedures(icao) : [];
+        const iapAvail = global.ProcEngine ? global.ProcEngine.getIapProcedures(icao) : [];
+        const activeStar = nav.procedures ? nav.procedures.star : null;
+        const activeIap = nav.procedures ? nav.procedures.iap : null;
+        const pInfo = nav.procedures || { arrExtraNm: 0, arrDirectNm: 0, arrFlownNm: 0 };
 
-            ${active ? `
-              <div class="proc-summary-grid">
-                <div class="proc-stat"><span>Procédure</span><strong style="color:#9333ea;">${esc(active.proc.n)}</strong></div>
-                <div class="proc-stat"><span>Longueur proc.</span><strong>${active.procNm} Nm</strong></div>
-                <div class="proc-stat"><span>Directe Log</span><strong>${active.directNm} Nm</strong></div>
-                <div class="proc-stat"><span>Surlongueur Log</span><strong style="color:#c026d3;">+${active.extraNm} Nm</strong></div>
+        root.innerHTML = `
+          <div class="modal-backdrop">
+            <div class="modal-box" style="max-width:720px;max-height:90vh;overflow:auto;">
+              <div class="modal-hdr">
+                <div>
+                  <h3 style="margin:0;">🛬 Arrivée (STAR) &amp; 🎯 Percée — ${esc(icao || '—')}</h3>
+                  <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">
+                    ${adDesc ? esc(adDesc) + ' • ' : ''}Choix indépendants : STAR optionnelle + Percée finale (100 % hors-ligne)
+                  </div>
+                </div>
+                <button type="button" class="btn btn-sm" data-action="close-modal">✕</button>
               </div>
 
-              <div class="table-wrap" style="max-height:260px;overflow:auto;border:1px solid var(--border);border-radius:8px;margin-top:10px;">
-                <table class="proc-legs-table">
-                  <thead>
-                    <tr>
-                      <th>#</th>
-                      <th>Waypoint</th>
-                      <th>Leg</th>
-                      <th>Rm</th>
-                      <th>Dist</th>
-                      <th>Altitude</th>
-                      <th>Pente / Rmk</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    ${active.legsDetail.map((lg, idx) => `
-                      <tr>
-                        <td class="center mono">${idx + 1}</td>
-                        <td class="mono" style="font-weight:800;">${esc(lg.wp)}</td>
-                        <td class="center mono" style="color:var(--text-muted);">${esc(lg.path)}</td>
-                        <td class="center mono">${lg.mag != null ? String(lg.mag).padStart(3, '0') + '°' : '—'}</td>
-                        <td class="center mono">${lg.dist != null ? lg.dist + ' Nm' : '—'}</td>
-                        <td class="center mono">${esc(lg.altStr || '—')}</td>
-                        <td class="center mono" style="color:#c026d3;font-weight:700;">${esc(lg.vert || '')}</td>
-                      </tr>
-                    `).join('')}
-                  </tbody>
-                </table>
-              </div>
-
-              ${active.missedLegs && active.missedLegs.length ? `
-                <div style="margin-top:8px;padding:7px 10px;border-radius:7px;background:rgba(236,72,153,.09);border:1px dashed #ec4899;font-size:12px;">
-                  <strong style="color:#be185d;">↩ Remise de gaz :</strong>
-                  ${active.missedLegs.map(ml => `${esc(ml.wp)}${ml.altStr ? ' (' + esc(ml.altStr) + ')' : ''}`).join(' → ')}
+              ${(activeStar || activeIap) ? `
+                <div class="proc-summary-grid">
+                  <div class="proc-stat"><span>STAR</span><strong style="color:#0891b2;">${activeStar ? esc(activeStar.proc.n) : 'Directe'}</strong></div>
+                  <div class="proc-stat"><span>Percée</span><strong style="color:#db2777;">${activeIap ? esc(activeIap.proc.n) : 'Aucune'}</strong></div>
+                  <div class="proc-stat"><span>Directe Log</span><strong>${pInfo.arrDirectNm} Nm</strong></div>
+                  <div class="proc-stat"><span>Surlongueur Log</span><strong style="color:#db2777;">+${pInfo.arrExtraNm} Nm</strong></div>
                 </div>
               ` : ''}
 
-              <div class="flex-between mt-8" style="margin-top:12px;">
-                <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                  ${active.proc.u ? `<a href="${esc(active.proc.u)}" target="_blank" rel="noopener" class="btn btn-sm">📄 Carte PDF SIA (si en ligne)</a>` : ''}
-                  <button type="button" class="btn btn-sm btn-primary" data-action="open-full-map" data-stage="${stageKey === 'etape2' ? 2 : 1}">🗺 Voir sur la carte</button>
+              <!-- SECTION 1: STAR (OPTIONAL) -->
+              <div class="proc-section-box" style="border-left:4px solid #0891b2;">
+                <div class="proc-section-hdr" style="color:#0e7490;">
+                  <span>1. 🛬 Arrivée STAR (optionnelle — ${starAvail.length} publiée${starAvail.length > 1 ? 's' : ''})</span>
+                  ${activeStar ? `<span class="proc-extra-tag proc-tag-star">${activeStar.procNm} Nm</span>` : ''}
                 </div>
+                <select id="proc-star-select" class="cell-input" style="font-size:13px;min-height:36px;" ${starAvail.length ? '' : 'disabled'}>
+                  <option value="">${starAvail.length ? 'Aucune — arrivée directe (sans STAR)' : 'Aucune STAR publiée sur ce terrain'}</option>
+                  ${starAvail.map(p => `<option value="${esc(p.id)}" ${st.starProc === p.id ? 'selected' : ''}>${esc(p.n)} (${p.d} Nm)</option>`).join('')}
+                </select>
+                ${activeStar ? renderLegsTable(activeStar, '#0891b2') : ''}
+              </div>
+
+              <!-- SECTION 2: PERCÉE / APPROCHE FINALE (RNP / ILS / VOR / NDB) -->
+              <div class="proc-section-box" style="border-left:4px solid #db2777;">
+                <div class="proc-section-hdr" style="color:#be185d;">
+                  <span>2. 🎯 Percée / Approche finale (${iapAvail.length} publiée${iapAvail.length > 1 ? 's' : ''})</span>
+                  ${activeIap ? `<span class="proc-extra-tag">${activeIap.procNm} Nm</span>` : ''}
+                </div>
+                <select id="proc-iap-select" class="cell-input" style="font-size:13px;min-height:36px;" ${iapAvail.length ? '' : 'disabled'}>
+                  <option value="">${iapAvail.length ? 'Aucune — saisie manuelle de dist supp.' : 'Aucune percée publiée sur ce terrain (saisie manuelle)'}</option>
+                  ${iapAvail.map(p => `<option value="${esc(p.id)}" ${st.iapProc === p.id ? 'selected' : ''}>[${esc(p.t)}] ${esc(p.n)} (${p.d} Nm)</option>`).join('')}
+                </select>
+                ${activeIap ? renderLegsTable(activeIap, '#db2777') : ''}
+              </div>
+
+              <div class="flex-between mt-8" style="margin-top:12px;">
+                <button type="button" class="btn btn-sm btn-primary" data-action="open-full-map" data-stage="${stageKey === 'etape2' ? 2 : 1}">🗺 Voir sur la carte</button>
                 <button type="button" class="btn btn-sm" data-action="close-modal">Fermer</button>
               </div>
-            ` : `
-              <div style="padding:12px;border-radius:8px;background:var(--surface-alt);font-size:12.5px;color:var(--text-muted);">
-                ${avail.length
-                  ? 'Choisissez une procédure dans la liste ci-dessus pour calculer automatiquement la surlongueur dans le Log et tracer la trajectoire sur la carte.'
-                  : 'Aucune procédure IFR civile n\'est publiée pour ce terrain dans l\'eAIP SIA (terrain militaire ou VFR). La case <strong>dist supp.</strong> du Log reste en saisie manuelle.'}
-              </div>
-              <div style="text-align:right;margin-top:12px;">
-                <button type="button" class="btn btn-primary" data-action="close-modal">Fermer</button>
-              </div>
-            `}
-          </div>
-        </div>`;
+            </div>
+          </div>`;
 
-      const sel = document.getElementById('proc-modal-select');
-      if (sel) {
-        sel.addEventListener('change', () => {
-          state[stageKey][bindField] = sel.value;
-          saveState();
-          render();
-        });
+        const sSel = document.getElementById('proc-star-select');
+        if (sSel) {
+          sSel.addEventListener('change', () => {
+            state[stageKey].starProc = sSel.value;
+            state[stageKey].arrProc = '';
+            saveState();
+            render();
+          });
+        }
+        const iSel = document.getElementById('proc-iap-select');
+        if (iSel) {
+          iSel.addEventListener('change', () => {
+            state[stageKey].iapProc = iSel.value;
+            state[stageKey].arrProc = '';
+            saveState();
+            render();
+          });
+        }
       }
     } else if (ui.modal.type === 'airac-diff') {
       const { meta, diff, localPreserved } = ui.modal;

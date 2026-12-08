@@ -265,11 +265,11 @@ def parse_code_pdf(pdf_bytes, kind, rwy_hint, pdf_url):
             if hdr_i == -1:
                 continue
 
-            # For RNP approaches: the entire table is usually 1 approach (possibly with multiple IAFs + APCH + Missed)
-            if kind == 'RNP':
-                # Extract title like RNP Z RWY 17 or RNP RWY 30R
-                title_m = re.search(r'(RNP(?:\s+[A-Z])?\s*RWY\s*\d{2}[LRC]?)', page_txt, re.I)
-                base_name = re.sub(r'\s+', ' ', title_m.group(1).upper()) if title_m else (f'RNP {rwy_hint}'.strip())
+            # For Approach tables (RNP / ILS / LOC / VOR / NDB): usually 1 approach (possibly with multiple IAFs + APCH + Missed)
+            if kind in ('RNP', 'ILS', 'VOR', 'NDB'):
+                # Extract title like RNP Z RWY 17, ILS Z LOC Z RWY 31R, VOR RWY 30R
+                title_m = re.search(r'((?:RNP|ILS|LOC|VOR|NDB)(?:\s+[A-Z](?:\s*/\s*LOC\s+[A-Z])?)?\s*RWY\s*\d{2}[LRC]?)', page_txt, re.I)
+                base_name = re.sub(r'\s+', ' ', title_m.group(1).upper()) if title_m else (f'{kind} {rwy_hint}'.strip())
 
                 # Collect legs grouped by IF (each IF starts a new branch/initial or final segment)
                 # Note: SIA RNP tables list: [HLDG rows with path='-'], then IF (IAF) -> TF... -> IF (IF) -> TF (FAF) -> TF (RWxx) -> TF/DF (Missed)
@@ -342,7 +342,7 @@ def parse_code_pdf(pdf_bytes, kind, rwy_hint, pdf_url):
                             merged_legs = tr + apch_tail
                         procs.append({
                             'name': f"{base_name} (via {iaf_name})",
-                            'type': 'RNP',
+                            'type': kind,
                             'rwy': rwy_hint,
                             'legs': merged_legs,
                             'missed': missed,
@@ -351,7 +351,7 @@ def parse_code_pdf(pdf_bytes, kind, rwy_hint, pdf_url):
                 else:
                     procs.append({
                         'name': base_name,
-                        'type': 'RNP',
+                        'type': kind,
                         'rwy': rwy_hint,
                         'legs': apch_tail,
                         'missed': missed,
@@ -455,8 +455,11 @@ def process_aerodrome(icao, base_url, global_pts):
     sid_pdfs = [p for p in all_pdfs if re.search(r'_DATA_SID_.*_CODE.*\.pdf$', p, re.I)]
     star_pdfs = [p for p in all_pdfs if re.search(r'_DATA_STAR_.*_CODE.*\.pdf$', p, re.I)]
     rnp_pdfs = [p for p in all_pdfs if re.search(r'_DATA_.*RNP.*_CODE.*\.pdf$', p, re.I)]
+    ils_pdfs = [p for p in all_pdfs if re.search(r'_DATA_.*(?:ILS|LOC).*_CODE.*\.pdf$', p, re.I) and p not in rnp_pdfs]
+    vor_pdfs = [p for p in all_pdfs if re.search(r'_DATA_.*VOR.*_CODE.*\.pdf$', p, re.I) and p not in rnp_pdfs and p not in ils_pdfs]
+    ndb_pdfs = [p for p in all_pdfs if re.search(r'_DATA_.*NDB.*_CODE.*\.pdf$', p, re.I) and p not in rnp_pdfs and p not in ils_pdfs and p not in vor_pdfs]
 
-    if not (sid_pdfs or star_pdfs or rnp_pdfs):
+    if not (sid_pdfs or star_pdfs or rnp_pdfs or ils_pdfs or vor_pdfs or ndb_pdfs):
         return icao, [], {}
 
     # 1. Gather local coordinates (runway thresholds + DATA_01/02 terminal fixes)
@@ -488,7 +491,7 @@ def process_aerodrome(icao, base_url, global_pts):
             if '_CODE' in p.upper() or '_FASDB' in p.upper() or '_DATA_' in p.upper():
                 continue
             pu = p.upper()
-            if kind == 'RNP' and 'IAC' in pu and 'RNP' in pu and (not rwy or rwy in pu):
+            if kind in ('RNP', 'ILS', 'VOR', 'NDB') and 'IAC' in pu and kind in pu and (not rwy or rwy in pu):
                 return base_url + p
             if kind == 'SID' and 'SID' in pu and (not rwy or rwy in pu):
                 return base_url + p
@@ -498,7 +501,7 @@ def process_aerodrome(icao, base_url, global_pts):
 
     # 2. Parse all procedure CODE PDFs
     raw_procs = []
-    for kind, plist in (('SID', sid_pdfs), ('STAR', star_pdfs), ('RNP', rnp_pdfs)):
+    for kind, plist in (('SID', sid_pdfs), ('STAR', star_pdfs), ('RNP', rnp_pdfs), ('ILS', ils_pdfs), ('VOR', vor_pdfs), ('NDB', ndb_pdfs)):
         for rel in plist:
             rwy_m = re.search(r'RWY_?(\d{2}[LRC]?|ALL)', rel, re.I)
             rwy_hint = ('RWY ' + rwy_m.group(1).upper()) if rwy_m else ''
@@ -591,15 +594,15 @@ def main():
     procs_by_ad = {}
     extra_pts = {}
     total_procs = 0
-    counts = {'SID': 0, 'STAR': 0, 'RNP': 0}
+    counts = {'SID': 0, 'STAR': 0, 'RNP': 0, 'ILS': 0, 'VOR': 0, 'NDB': 0}
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=10) as ex:
         futs = {ex.submit(process_aerodrome, icao, base_url, global_pts): icao for icao in icaos}
         for fut in concurrent.futures.as_completed(futs):
             icao, plist, lpts = fut.result()
             if plist:
-                # Sort: SID first, then STAR, then RNP, alphabetically
-                order = {'SID': 0, 'STAR': 1, 'RNP': 2}
+                # Sort: SID, STAR, ILS, RNP, VOR, NDB
+                order = {'SID': 0, 'STAR': 1, 'ILS': 2, 'RNP': 3, 'VOR': 4, 'NDB': 5}
                 plist.sort(key=lambda x: (order.get(x['t'], 9), x['r'], x['n']))
                 procs_by_ad[icao] = plist
                 extra_pts.update(lpts)

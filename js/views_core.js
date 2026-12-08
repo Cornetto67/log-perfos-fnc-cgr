@@ -225,9 +225,12 @@
     });
 
     const depProcs = (global.ProcEngine && res.dep) ? global.ProcEngine.getDepProcedures(res.dep) : [];
-    const arrProcs = (global.ProcEngine && res.arr) ? global.ProcEngine.getArrProcedures(res.arr) : [];
+    const starProcs = (global.ProcEngine && res.arr) ? global.ProcEngine.getStarProcedures(res.arr) : [];
+    const iapProcs = (global.ProcEngine && res.arr) ? global.ProcEngine.getIapProcedures(res.arr) : [];
     const activeDepProc = res.procedures && res.procedures.dep;
-    const activeArrProc = res.procedures && res.procedures.arr;
+    const activeStarProc = res.procedures && res.procedures.star;
+    const activeIapProc = res.procedures && res.procedures.iap;
+    const arrExtraNm = res.procedures ? res.procedures.arrExtraNm : 0;
 
     // Right half: 8 authentic Journal de Navigation boxes
     const jdnState = (state.jdn && state.jdn[key]) || {};
@@ -272,7 +275,7 @@
           <button type="button" class="btn btn-sm" data-action="export-gpx" data-stage="${key}">⬇ GPX</button>
           <button type="button" class="btn btn-sm" data-action="import-gpx" data-stage="${key}">⬆ GPX</button>
           <button type="button" class="btn btn-sm btn-danger" data-action="reset-stage" data-stage="${key}">🗑 Réinitialiser</button>
-          <button type="button" class="btn btn-sm btn-success" data-action="open-print-modal">🖨 Imprimer A4 Paysage</button>
+          <button type="button" class="btn btn-sm btn-success" data-action="open-print-modal">📄 Exporter PDF A4</button>
         </div>
       </div>
 
@@ -305,12 +308,18 @@
                   ? `<div class="hdr-proc-badge">🛫 ${esc(activeDepProc.proc.n)} (+${activeDepProc.extraNm} Nm)</div>`
                   : (depProcs.length ? `<div class="hdr-proc-hint no-print">🛫 ${depProcs.length} SID</div>` : '')}
               </td>
-              <td class="hdr-cell ${res.arr ? 'hdr-ad-clickable' : ''}" ${res.arr ? `data-action="open-proc-modal" data-stage="${key}" data-role="arr" title="Cliquer pour voir ou choisir la procédure d'arrivée / percée"` : ''}>
+              <td class="hdr-cell ${res.arr ? 'hdr-ad-clickable' : ''}" ${res.arr ? `data-action="open-proc-modal" data-stage="${key}" data-role="arr" title="Cliquer pour voir ou choisir la STAR et/ou la percée (RNP / ILS)"` : ''}>
                 <div class="mono" style="font-size:13px;font-weight:800;">→ ${esc(res.arr || '—')}</div>
                 <div style="font-size:9.5px;font-weight:600;color:var(--text-muted);">${esc(res.arrDesc || '')}</div>
-                ${activeArrProc
-                  ? `<div class="hdr-proc-badge">🛬 ${esc(activeArrProc.proc.n)} (+${activeArrProc.extraNm} Nm)</div>`
-                  : (arrProcs.length ? `<div class="hdr-proc-hint no-print">🛬 ${arrProcs.length} RNP/STAR</div>` : '')}
+                ${activeStarProc || activeIapProc ? `
+                  <div class="hdr-proc-stack">
+                    ${activeStarProc ? `<span class="hdr-proc-badge hdr-proc-star">🛬 ${esc(activeStarProc.proc.n)}</span>` : ''}
+                    ${activeIapProc ? `<span class="hdr-proc-badge hdr-proc-iap">🎯 ${esc(activeIapProc.proc.n)}</span>` : ''}
+                    <span class="hdr-proc-extra">(+${arrExtraNm} Nm)</span>
+                  </div>
+                ` : ((starProcs.length || iapProcs.length)
+                  ? `<div class="hdr-proc-hint no-print">${starProcs.length ? `🛬 ${starProcs.length} STAR` : ''}${starProcs.length && iapProcs.length ? ' · ' : ''}${iapProcs.length ? `🎯 ${iapProcs.length} Percée${iapProcs.length > 1 ? 's' : ''}` : ''}</div>`
+                  : '')}
               </td>
               <td class="hdr-cell cream-cell">
                 <div style="font-size:9.5px;color:var(--text-muted);">Indicatif :</div>
@@ -548,26 +557,35 @@
             </div>
           </div>
           <div class="card-body">
-            <!-- Sélecteurs rapides Procédures IFR (100% hors-ligne eAIP SIA) -->
-            <div class="proc-selector-bar">
+            <!-- Sélecteurs rapides Procédures IFR séparés : SID / STAR (optionnelle) / Percée (RNP, ILS...) -->
+            <div class="proc-selector-bar proc-selector-3">
               <div class="proc-sel-box">
-                <label>🛫 Proc. Départ — ${esc(res.dep || '—')} ${activeDepProc ? `<span class="proc-extra-tag">+${activeDepProc.extraNm} Nm</span>` : ''}</label>
+                <label>🛫 Départ SID — ${esc(res.dep || '—')} ${activeDepProc ? `<span class="proc-extra-tag proc-tag-sid">+${activeDepProc.extraNm} Nm</span>` : ''}</label>
                 <div style="display:flex;gap:4px;">
                   <select class="cell-input" style="font-size:12px;min-height:34px;" data-bind="${key}.depProc" ${depProcs.length ? '' : 'disabled'}>
-                    <option value="">${depProcs.length ? 'Aucune (saisie manuelle)' : 'Aucune SID publiée (saisie manuelle)'}</option>
+                    <option value="">${depProcs.length ? 'Aucune (départ direct / manuel)' : 'Aucune SID publiée'}</option>
                     ${depProcs.map(p => `<option value="${esc(p.id)}" ${st.depProc === p.id ? 'selected' : ''}>${esc(p.n)}${p.r ? ' • ' + esc(p.r) : ''} (${p.d} Nm)</option>`).join('')}
                   </select>
                   ${activeDepProc ? `<button type="button" class="btn btn-sm" style="min-height:34px;padding:0 8px;" data-action="open-proc-modal" data-stage="${key}" data-role="dep" title="Détail SID">👁</button>` : ''}
                 </div>
               </div>
               <div class="proc-sel-box">
-                <label>🛬 Proc. Arrivée / Percée — ${esc(res.arr || '—')} ${activeArrProc ? `<span class="proc-extra-tag">+${activeArrProc.extraNm} Nm</span>` : ''}</label>
+                <label>🛬 Arrivée STAR — ${esc(res.arr || '—')} ${activeStarProc ? `<span class="proc-extra-tag proc-tag-star">${activeStarProc.procNm} Nm</span>` : ''}</label>
                 <div style="display:flex;gap:4px;">
-                  <select class="cell-input" style="font-size:12px;min-height:34px;" data-bind="${key}.arrProc" ${arrProcs.length ? '' : 'disabled'}>
-                    <option value="">${arrProcs.length ? 'Aucune (saisie manuelle)' : 'Aucune RNP/STAR publiée (saisie manuelle)'}</option>
-                    ${arrProcs.map(p => `<option value="${esc(p.id)}" ${st.arrProc === p.id ? 'selected' : ''}>[${esc(p.t)}] ${esc(p.n)} (${p.d} Nm)</option>`).join('')}
+                  <select class="cell-input" style="font-size:12px;min-height:34px;" data-bind="${key}.starProc" ${starProcs.length ? '' : 'disabled'}>
+                    <option value="">${starProcs.length ? 'Aucune (arrivée directe)' : 'Aucune STAR publiée'}</option>
+                    ${starProcs.map(p => `<option value="${esc(p.id)}" ${st.starProc === p.id ? 'selected' : ''}>${esc(p.n)} (${p.d} Nm)</option>`).join('')}
                   </select>
-                  ${activeArrProc ? `<button type="button" class="btn btn-sm" style="min-height:34px;padding:0 8px;" data-action="open-proc-modal" data-stage="${key}" data-role="arr" title="Détail Arrivée / Percée">👁</button>` : ''}
+                </div>
+              </div>
+              <div class="proc-sel-box">
+                <label>🎯 Percée — ${esc(res.arr || '—')} ${(activeStarProc || activeIapProc) ? `<span class="proc-extra-tag">+${arrExtraNm} Nm</span>` : ''}</label>
+                <div style="display:flex;gap:4px;">
+                  <select class="cell-input" style="font-size:12px;min-height:34px;" data-bind="${key}.iapProc" ${iapProcs.length ? '' : 'disabled'}>
+                    <option value="">${iapProcs.length ? 'Aucune (percée manuelle)' : 'Aucune percée publiée'}</option>
+                    ${iapProcs.map(p => `<option value="${esc(p.id)}" ${st.iapProc === p.id ? 'selected' : ''}>[${esc(p.t)}] ${esc(p.n)} (${p.d} Nm)</option>`).join('')}
+                  </select>
+                  ${(activeStarProc || activeIapProc) ? `<button type="button" class="btn btn-sm" style="min-height:34px;padding:0 8px;" data-action="open-proc-modal" data-stage="${key}" data-role="arr" title="Détail STAR &amp; Percée">👁</button>` : ''}
                 </div>
               </div>
             </div>

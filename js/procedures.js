@@ -1,15 +1,17 @@
 /* ==========================================================================
-   procedures.js — Moteur 100 % hors-ligne des procédures IFR (SID / STAR / RNP)
-   - Exploite data/procedures.js (embarqué offline) + synchro IndexedDB AIRAC
-   - Calcule automatiquement la surlongueur (dist supp.) sur la 1re / dernière
-     branche du Log de Navigation sans encombrer les 10 lignes A4
-   - Fournit les coordonnées résolues pour le tracé dédié sur la carte OACI-VFR
-     et le contenu du pop-up au clic sur le terrain
+   procedures.js — Moteur 100 % hors-ligne des procédures IFR (eAIP SIA)
+   3 phases distinctes et cumulables :
+     1. Départ (SID)                    -> surlongueur 1re branche
+     2. Arrivée (STAR — optionnelle)    -> transition en-route -> IAF / AD
+     3. Percée (RNP / ILS / VOR / NDB)  -> approche finale IAF -> IF -> FAF -> RWY
+   Enchaînement exact STAR -> Percée avec calcul de la surlongueur combinée
+   injectée dans dist supp. sans encombrer les 10 lignes du Log A4 !
    ========================================================================== */
 
 (function (global) {
   'use strict';
 
+  const IAP_TYPES = new Set(['RNP', 'ILS', 'LOC', 'VOR', 'NDB']);
   let activeDb = null;
 
   function getDb() {
@@ -22,9 +24,7 @@
   }
 
   function setDb(db) {
-    if (db && db.ads) {
-      activeDb = db;
-    }
+    if (db && db.ads) activeDb = db;
   }
 
   function getMeta() {
@@ -43,11 +43,18 @@
     return list.filter(p => p.t === 'SID');
   }
 
-  function getArrProcedures(icao) {
+  function getStarProcedures(icao) {
     const c = normCode(icao);
     if (!c) return [];
     const list = (getDb().ads && getDb().ads[c]) || [];
-    return list.filter(p => p.t === 'RNP' || p.t === 'STAR');
+    return list.filter(p => p.t === 'STAR');
+  }
+
+  function getIapProcedures(icao) {
+    const c = normCode(icao);
+    if (!c) return [];
+    const list = (getDb().ads && getDb().ads[c]) || [];
+    return list.filter(p => IAP_TYPES.has(p.t));
   }
 
   function findProc(icao, procId) {
@@ -117,25 +124,20 @@
   }
 
   /**
-   * Compute resolved geometry, legs, and extra Nm (surlongueur) for a departure or arrival procedure.
-   * @param {string} icao - Departure or Arrival aerodrome ICAO code
-   * @param {string} procId - Selected procedure ID
-   * @param {Map} pointsMap - Points lookup map
-   * @param {'dep'|'arr'} role - Departure (SID) or Arrival (STAR/RNP)
-   * @param {string} adjacentCode - First en-route point (for dep) or last en-route point before AD (for arr)
+   * Evaluate one procedure's geometry & leg details.
+   * @param {'dep'|'star'|'iap'} role
    */
-  function evaluateProcedure(icao, procId, pointsMap, role, adjacentCode) {
+  function evaluateProcedure(icao, procId, pointsMap, role, adjacentCode, opts) {
     const proc = findProc(icao, procId);
     if (!proc) return null;
+    const options = opts || {};
 
     const adCode = normCode(icao);
     const adjCode = normCode(adjacentCode);
     const adLL = resolveWp(adCode, adCode, pointsMap);
     const adjLL = adjCode ? resolveWp(adjCode, adCode, pointsMap) : null;
 
-    // Legs format: [wp, path, mag, dist, altMin, altMax, vert]
     let rawLegs = proc.l || [];
-    // If SID passes through the first en-route waypoint, truncate SID at that waypoint for clean joining
     let matchedJoin = false;
     if (role === 'dep' && adjCode) {
       const mIdx = rawLegs.findIndex(l => normCode(l[0]) === adjCode);
@@ -144,8 +146,7 @@
         matchedJoin = true;
       }
     }
-    // If ARR/STAR passes through the previous en-route waypoint, start from that waypoint
-    if (role === 'arr' && adjCode) {
+    if ((role === 'star' || role === 'iap') && adjCode) {
       const mIdx = rawLegs.findIndex(l => normCode(l[0]) === adjCode);
       if (mIdx !== -1) {
         rawLegs = rawLegs.slice(mIdx);
@@ -183,14 +184,12 @@
 
       if (isValidLL(ll)) {
         mainLatLngs.push(ll);
-        let roleTag = '';
-        if (proc.t === 'RNP') {
+        let roleTag = proc.t;
+        if (IAP_TYPES.has(proc.t)) {
           if (i === 0) roleTag = 'IAF';
           else if (wp.startsWith('RW') || vert) roleTag = 'MAPt/RWY';
           else if (i === rawLegs.length - 2) roleTag = 'FAF';
           else roleTag = 'IF';
-        } else {
-          roleTag = proc.t;
         }
         markers.push({
           lat: ll[0], lon: ll[1], code: wp, roleTag,
@@ -207,17 +206,17 @@
       });
     });
 
-    // For arrival procedures that don't end at a runway fix (e.g. STAR ending at IAF), connect to AD
-    if (role === 'arr' && isValidLL(adLL) && isValidLL(prevLL)) {
+    // If STAR is used ALONE (no final IAP selected), close visually/dist-wise to the aerodrome
+    const closeToAd = (role === 'star' && !options.hasFollowingIap) || role === 'iap';
+    if (closeToAd && isValidLL(adLL) && isValidLL(prevLL)) {
       const lastWp = rawLegs.length ? normCode(rawLegs[rawLegs.length - 1][0]) : '';
       if (!lastWp.startsWith('RW') && lastWp !== adCode) {
-        const tailNm = haversineNm(prevLL[0], prevLL[1], adLL[0], adLL[1]);
-        procNm += tailNm;
+        procNm += haversineNm(prevLL[0], prevLL[1], adLL[0], adLL[1]);
         mainLatLngs.push(adLL);
       }
     }
 
-    // Missed approach track (for RNP)
+    // Missed approach track (for IAP)
     const missedLatLngs = [];
     const rawMissed = proc.m || [];
     if (rawMissed.length && mainLatLngs.length) {
@@ -228,7 +227,7 @@
       });
     }
 
-    // Compute surlongueur (extra Nm vs direct leg already counted in the Nav Log)
+    // Standalone surlongueur (used for SID, or single STAR, or single IAP)
     let directNm = 0;
     let flownNm = procNm;
     let extraNm = 0;
@@ -270,7 +269,8 @@
   }
 
   /**
-   * Compute both dep & arr procedures for a Nav Stage and return effective distSupp overrides.
+   * Compute SID + optional STAR + optional IAP (Percée) for a Nav Stage,
+   * including exact chained STAR -> IAP distance & combined extraNm!
    */
   function computeStageProcedures(stage, pointsMap) {
     const pts = stage.mainPoints || [];
@@ -278,7 +278,13 @@
     pts.forEach((p, i) => {
       if (p && p.code && p.code.trim()) filledIdx.push(i);
     });
-    if (filledIdx.length < 1) return { dep: null, arr: null, depLegIdx: -1, arrLegIdx: -1 };
+    if (filledIdx.length < 1) {
+      return {
+        dep: null, star: null, iap: null,
+        arrExtraNm: 0, arrDirectNm: 0, arrFlownNm: 0,
+        starToIapLink: null, depLegIdx: -1, arrLegIdx: -1
+      };
+    }
 
     const firstIdx = filledIdx[0];
     const lastIdx = filledIdx[filledIdx.length - 1];
@@ -287,12 +293,73 @@
     const arrCode = filledIdx.length >= 2 ? pts[lastIdx].code : '';
     const prevCode = filledIdx.length >= 2 ? pts[filledIdx[filledIdx.length - 2]].code : '';
 
+    // Backwards-compatibility if legacy arrProc was saved in localStorage
+    let starId = stage.starProc || '';
+    let iapId = stage.iapProc || '';
+    if (!starId && !iapId && stage.arrProc && arrCode) {
+      const legacy = findProc(arrCode, stage.arrProc);
+      if (legacy) {
+        if (legacy.t === 'STAR') starId = legacy.id;
+        else iapId = legacy.id;
+      }
+    }
+
     const dep = stage.depProc ? evaluateProcedure(depCode, stage.depProc, pointsMap, 'dep', nextCode) : null;
-    const arr = (arrCode && stage.arrProc) ? evaluateProcedure(arrCode, stage.arrProc, pointsMap, 'arr', prevCode) : null;
+    const hasIap = !!(arrCode && iapId && findProc(arrCode, iapId));
+    const star = (arrCode && starId)
+      ? evaluateProcedure(arrCode, starId, pointsMap, 'star', prevCode, { hasFollowingIap: hasIap })
+      : null;
+    // If a STAR precedes the IAP, anchor IAP to the STAR's last waypoint (otherwise directly to prevCode!)
+    const starLastWp = (star && star.legsDetail.length) ? star.legsDetail[star.legsDetail.length - 1].wp : '';
+    const iap = (arrCode && iapId)
+      ? evaluateProcedure(arrCode, iapId, pointsMap, 'iap', star ? starLastWp : prevCode)
+      : null;
+
+    // Combined arrival distance & surlongueur
+    let arrExtraNm = 0;
+    let arrDirectNm = 0;
+    let arrFlownNm = 0;
+    let starToIapLink = null;
+
+    const adLL = arrCode ? resolveWp(arrCode, arrCode, pointsMap) : null;
+    const prevLL = prevCode ? resolveWp(prevCode, arrCode, pointsMap) : null;
+    if (isValidLL(adLL) && isValidLL(prevLL)) {
+      arrDirectNm = Math.round(haversineNm(prevLL[0], prevLL[1], adLL[0], adLL[1]) * 10) / 10;
+    }
+
+    if (star && iap) {
+      const starStartLL = star.mainLatLngs.length ? star.mainLatLngs[0] : prevLL;
+      const starEndLL = star.mainLatLngs.length ? star.mainLatLngs[star.mainLatLngs.length - 1] : adLL;
+      const iapStartLL = iap.mainLatLngs.length ? iap.mainLatLngs[0] : adLL;
+
+      const entryJoinNm = (isValidLL(prevLL) && isValidLL(starStartLL) && !star.matchedJoin)
+        ? haversineNm(prevLL[0], prevLL[1], starStartLL[0], starStartLL[1])
+        : 0;
+      const bridgeNm = (isValidLL(starEndLL) && isValidLL(iapStartLL))
+        ? haversineNm(starEndLL[0], starEndLL[1], iapStartLL[0], iapStartLL[1])
+        : 0;
+      if (bridgeNm > 0.3 && isValidLL(starEndLL) && isValidLL(iapStartLL)) {
+        starToIapLink = [starEndLL, iapStartLL];
+      }
+      arrFlownNm = Math.round((entryJoinNm + star.procNm + bridgeNm + iap.procNm) * 10) / 10;
+      arrExtraNm = Math.max(0, Math.round(arrFlownNm - arrDirectNm));
+    } else if (star) {
+      arrFlownNm = star.flownNm;
+      arrExtraNm = star.extraNm;
+    } else if (iap) {
+      arrFlownNm = iap.flownNm;
+      arrExtraNm = iap.extraNm;
+    }
 
     return {
       dep,
-      arr,
+      star,
+      iap,
+      hasArrProc: !!(star || iap),
+      arrExtraNm,
+      arrDirectNm,
+      arrFlownNm,
+      starToIapLink,
       depCode: normCode(depCode),
       arrCode: normCode(arrCode),
       depLegIdx: filledIdx.length >= 2 ? firstIdx : -1,
@@ -305,7 +372,8 @@
     setDb,
     getMeta,
     getDepProcedures,
-    getArrProcedures,
+    getStarProcedures,
+    getIapProcedures,
     findProc,
     evaluateProcedure,
     computeStageProcedures

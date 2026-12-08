@@ -149,26 +149,34 @@
   }
 
   function addOfflineVectorBase(map) {
+    if (!map.getPane('offlineBasePane')) {
+      const pane = map.createPane('offlineBasePane');
+      pane.style.zIndex = 150; // Strictly BELOW tilePane (200) so real OACI/OFM/Sat tiles are NEVER veiled!
+      pane.style.pointerEvents = 'none';
+    }
     const grp = L.layerGroup();
     // 1-degree aviation graticule (France + Corse + bordering FIRs)
     for (let lat = 40; lat <= 52; lat += 1) {
       L.polyline([[lat, -6], [lat, 13]], {
+        pane: 'offlineBasePane',
         color: '#94a3b8', weight: lat % 2 === 0 ? 0.7 : 0.4, opacity: lat % 2 === 0 ? 0.45 : 0.25,
         dashArray: '3 4', interactive: false
       }).addTo(grp);
     }
     for (let lon = -6; lon <= 12; lon += 1) {
       L.polyline([[39, lon], [53, lon]], {
+        pane: 'offlineBasePane',
         color: '#94a3b8', weight: lon % 2 === 0 ? 0.7 : 0.4, opacity: lon % 2 === 0 ? 0.45 : 0.25,
         dashArray: '3 4', interactive: false
       }).addTo(grp);
     }
     BORDER_LINES.forEach(line => {
-      L.polyline(line, { color: '#94a3b8', weight: 1.3, opacity: 0.7, interactive: false }).addTo(grp);
+      L.polyline(line, { pane: 'offlineBasePane', color: '#94a3b8', weight: 1.3, opacity: 0.7, interactive: false }).addTo(grp);
     });
     OFFLINE_POLYGONS.forEach(poly => {
       L.polygon(poly, {
-        color: '#475569', weight: 1.6, fillColor: '#f8fafc', fillOpacity: 0.92, interactive: false
+        pane: 'offlineBasePane',
+        color: '#475569', weight: 1.6, fillColor: '#f8fafc', fillOpacity: 0.94, interactive: false
       }).addTo(grp);
     });
     grp.addTo(map);

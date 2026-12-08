@@ -159,6 +159,12 @@
     showJdn: false,
     nightMode: localStorage.getItem('log_perfos_night') === '1',
     routeSearch: '',
+    routeDep: '',
+    routeArr: '',
+    routeDgmt: '',
+    routeRegime: 'ALL',
+    routeDate: '',
+    routeSort: 'name',
     pointSearch: '',
     pointType: 'ALL',
     pointLayer: 'ALL',
@@ -478,47 +484,144 @@
 
     if (ui.modal.type === 'routes') {
       const stage = ui.modal.stage;
-      const renderRouteItems = query => {
-        const q = (query || '').trim().toUpperCase();
-        const matches = db.routes.map((r, i) => ({ r, i })).filter(({ r }) =>
-          !q || (r.name || '').toUpperCase().includes(q)
-            || (r.dep || '').toUpperCase().includes(q)
-            || (r.arr || '').toUpperCase().includes(q)
-            || (r.pts || []).some(p => (p || '').toUpperCase().includes(q))
-        );
-        if (!matches.length) return '<p style="color:var(--text-muted);padding:8px 0;">Aucun trajet trouvé.</p>';
-        return matches.map(({ r, i }) => `
-          <button type="button" class="btn" style="justify-content:space-between;text-align:left;height:auto;padding:9px 10px;width:100%;"
-            data-action="load-route" data-idx="${i}" data-stage="${stage}">
+      const mf = ui.modal.filters || (ui.modal.filters = { q: '', dep: '', arr: '', dgmt: '', regime: 'ALL', date: '', sort: 'name' });
+      const facets = global.ViewsExtra.extractRouteFilterFacets(db.routes);
+      const navStage = global.NavEngine.computeNavigation(state, db.aircraft, ptsIndex)[stage];
+      const linkedDep = (stage === 'etape2' && navStage && navStage.dep) ? navStage.dep : '';
+
+      const renderRouteItems = () => {
+        const matches = global.ViewsExtra.filterRoutesList(db.routes, mf);
+        const cntEl = document.getElementById('modal-route-count');
+        if (cntEl) cntEl.textContent = `${matches.length} / ${db.routes.length}`;
+        if (!matches.length) return '<p style="color:var(--text-muted);padding:12px 4px;text-align:center;">Aucun trajet ne correspond à ces filtres.</p>';
+        return matches.slice(0, 100).map(item => `
+          <div class="route-modal-row">
             <div style="min-width:0;flex:1;">
-              <div style="font-weight:800;">${esc(r.name)}</div>
-              <div class="mono" style="font-size:11px;color:var(--text-muted);white-space:normal;word-break:break-word;">${esc((r.pts || []).filter(Boolean).join(' → '))}</div>
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <strong style="font-size:13px;">${esc(item.r.name)}</strong>
+                <span class="pill ${item.regime === 'VFR' ? 'pill-ok' : 'pill-info'}" style="font-size:10px;">${esc(item.regime)}</span>
+                ${item.date ? `<span style="font-size:10.5px;color:var(--text-muted);">${esc(item.date)}</span>` : ''}
+              </div>
+              <div class="mono" style="font-size:11px;color:var(--text-muted);margin-top:2px;word-break:break-word;">
+                ${esc(item.pts.join(' → '))}
+                ${item.dgmtPts.length ? `<span style="color:#ea580c;"> • Dgmt: ${esc(item.dgmtPts.join(' → '))}</span>` : ''}
+              </div>
             </div>
-            <span class="pill pill-info">${esc(r.regime || 'IFR')}</span>
-          </button>
+            <div style="display:flex;gap:4px;align-items:center;flex-shrink:0;">
+              <button type="button" class="btn btn-sm btn-primary" data-action="load-route" data-idx="${item.idx}" data-stage="${stage}">Charger</button>
+              <button type="button" class="btn btn-sm" data-action="load-route-reverse" data-idx="${item.idx}" data-stage="${stage}" title="Charger inversé (vol retour)">⇄ Ret.</button>
+              ${item.pts.length <= 5 ? `<button type="button" class="btn btn-sm" data-action="load-route-dgmt" data-idx="${item.idx}" data-stage="${stage}" title="Charger comme trajet de Dégagement">🛡 Dgmt</button>` : ''}
+              <button type="button" class="btn btn-sm" data-action="rename-route" data-idx="${item.idx}" title="Renommer">✏</button>
+              <button type="button" class="btn btn-sm btn-danger" data-action="delete-route" data-idx="${item.idx}" title="Supprimer">🗑</button>
+            </div>
+          </div>
         `).join('');
       };
 
+      const hasMf = !!(mf.q || mf.dep || mf.arr || mf.dgmt || mf.regime !== 'ALL' || mf.date);
+
       root.innerHTML = `
         <div class="modal-backdrop">
-          <div class="modal-box">
+          <div class="modal-box" style="max-width:780px;">
             <div class="modal-hdr">
-              <h3>📂 Charger un trajet dans ${stage === 'etape1' ? 'Étape 1' : 'Étape 2'} (${db.routes.length})</h3>
+              <div>
+                <h3 style="margin:0;">📂 Gérer / Charger un trajet — ${stage === 'etape1' ? 'Étape 1' : 'Étape 2'} (<span id="modal-route-count">${db.routes.length}</span>)</h3>
+                <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">Filtres par Départ, Arrivée, Dégagement, Régime, Date ou point intermédiaire (comme Excel)</div>
+              </div>
               <button type="button" class="btn btn-sm" data-action="close-modal">✕</button>
             </div>
-            <input type="search" id="modal-route-search" class="cell-input mb-8" placeholder="Filtrer par OACI ou nom (ex: LFMC, LFMV, LFTH...)" value="${esc(ui.modal.q || '')}">
-            <div id="modal-route-list" style="display:flex;flex-direction:column;gap:6px;">
-              ${renderRouteItems(ui.modal.q)}
+
+            <div class="route-filter-grid" style="margin-bottom:8px;">
+              <div class="param-box">
+                <label>🛫 Départ</label>
+                <select id="mf-dep" class="cell-input">
+                  <option value="">Tous (${facets.deps.length})</option>
+                  ${facets.deps.map(d => `<option value="${esc(d)}" ${mf.dep === d ? 'selected' : ''}>${esc(d)}</option>`).join('')}
+                </select>
+              </div>
+              <div class="param-box">
+                <label>🛬 Arrivée</label>
+                <select id="mf-arr" class="cell-input">
+                  <option value="">Toutes (${facets.arrs.length})</option>
+                  ${facets.arrs.map(a => `<option value="${esc(a)}" ${mf.arr === a ? 'selected' : ''}>${esc(a)}</option>`).join('')}
+                </select>
+              </div>
+              <div class="param-box">
+                <label>🛡 Dégagement</label>
+                <select id="mf-dgmt" class="cell-input">
+                  <option value="">Tous (${facets.dgmts.length})</option>
+                  ${facets.dgmts.map(g => `<option value="${esc(g)}" ${mf.dgmt === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}
+                </select>
+              </div>
+              <div class="param-box">
+                <label>Régime</label>
+                <select id="mf-regime" class="cell-input">
+                  <option value="ALL" ${mf.regime === 'ALL' ? 'selected' : ''}>Tous</option>
+                  <option value="IFR" ${mf.regime === 'IFR' ? 'selected' : ''}>IFR</option>
+                  <option value="VFR" ${mf.regime === 'VFR' ? 'selected' : ''}>VFR</option>
+                </select>
+              </div>
+              <div class="param-box">
+                <label>📅 Année</label>
+                <select id="mf-date" class="cell-input">
+                  <option value="">Toutes</option>
+                  ${facets.years.map(y => `<option value="${esc(y)}" ${mf.date === y ? 'selected' : ''}>${esc(y)}</option>`).join('')}
+                </select>
+              </div>
+              <div class="param-box">
+                <label>Tri</label>
+                <select id="mf-sort" class="cell-input">
+                  <option value="name" ${mf.sort === 'name' ? 'selected' : ''}>Nom A → Z</option>
+                  <option value="date_desc" ${mf.sort === 'date_desc' ? 'selected' : ''}>Date récente</option>
+                  <option value="dep" ${mf.sort === 'dep' ? 'selected' : ''}>Départ</option>
+                  <option value="arr" ${mf.sort === 'arr' ? 'selected' : ''}>Arrivée</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="flex-row mb-8" style="gap:6px;">
+              <input type="search" id="modal-route-search" class="cell-input" style="flex:1;" placeholder="Rechercher nom ou point (ex: MTG, FJR, POMEG)..." value="${esc(mf.q || '')}">
+              ${linkedDep ? `<button type="button" class="btn btn-sm" id="mf-quick-dep" title="Filtrer les trajets partant de ${esc(linkedDep)}">Départ = ${esc(linkedDep)}</button>` : ''}
+              <button type="button" class="btn btn-sm ${hasMf ? 'btn-danger' : ''}" id="mf-clear">✕ Supprimer filtres</button>
+            </div>
+
+            <div id="modal-route-list" style="display:flex;flex-direction:column;gap:6px;max-height:50vh;overflow:auto;">
+              ${renderRouteItems()}
             </div>
           </div>
         </div>`;
-      const inp = document.getElementById('modal-route-search');
+
       const listEl = document.getElementById('modal-route-list');
-      if (inp && listEl) {
-        inp.focus();
-        inp.oninput = e => {
-          ui.modal.q = e.target.value;
-          listEl.innerHTML = renderRouteItems(ui.modal.q);
+      const refreshList = () => { if (listEl) listEl.innerHTML = renderRouteItems(); };
+      const bindSel = (id, key) => {
+        const el = document.getElementById(id);
+        if (el) el.onchange = () => { mf[key] = el.value; refreshList(); };
+      };
+      bindSel('mf-dep', 'dep');
+      bindSel('mf-arr', 'arr');
+      bindSel('mf-dgmt', 'dgmt');
+      bindSel('mf-regime', 'regime');
+      bindSel('mf-date', 'date');
+      bindSel('mf-sort', 'sort');
+
+      const inp = document.getElementById('modal-route-search');
+      if (inp) {
+        inp.oninput = e => { mf.q = e.target.value; refreshList(); };
+      }
+      const qDep = document.getElementById('mf-quick-dep');
+      if (qDep) {
+        qDep.onclick = () => {
+          mf.dep = linkedDep;
+          const dEl = document.getElementById('mf-dep');
+          if (dEl) dEl.value = linkedDep;
+          refreshList();
+        };
+      }
+      const clr = document.getElementById('mf-clear');
+      if (clr) {
+        clr.onclick = () => {
+          ui.modal.filters = { q: '', dep: '', arr: '', dgmt: '', regime: 'ALL', date: '', sort: 'name' };
+          renderModal();
         };
       }
     } else if (ui.modal.type === 'point') {
@@ -964,30 +1067,61 @@
   // =========================================================================
   // ACTIONS HANDLER
   // =========================================================================
-  function loadRouteIntoStage(routeIdx, stageKey) {
+  function loadRouteIntoStage(routeIdx, stageKey, reverse = false) {
     const r = db.routes[routeIdx];
     if (!r) return;
     const st = state[stageKey];
-    for (let i = 0; i < 10; i++) {
-      st.pts[i].code = (r.pts && r.pts[i]) || '';
-      st.pts[i].freqSup = (r.freqSup && r.freqSup[i]) || '';
-      st.pts[i].freqInf = (r.freqInf && r.freqInf[i]) || '';
+
+    if (reverse) {
+      const nonEmptyIdx = [];
+      for (let i = 0; i < 10; i++) {
+        if (r.pts && r.pts[i]) nonEmptyIdx.push(i);
+      }
+      const revIdx = nonEmptyIdx.slice().reverse();
+      for (let i = 0; i < 10; i++) {
+        const src = revIdx[i];
+        st.pts[i].code = src != null ? (r.pts[src] || '') : '';
+        st.pts[i].freqSup = src != null ? ((r.freqSup && r.freqSup[src]) || '') : '';
+        st.pts[i].freqInf = src != null ? ((r.freqInf && r.freqInf[src]) || '') : '';
+      }
+      for (let i = 0; i < 9; i++) {
+        const legSrc = (i < revIdx.length - 1) ? revIdx[i + 1] : null;
+        st.legs[i].distSupp = legSrc != null ? ((r.distSupp && r.distSupp[legSrc]) || 0) : 0;
+        st.legs[i].altPrev = legSrc != null ? ((r.altPrev && r.altPrev[legSrc]) || '') : '';
+        st.legs[i].altMini = legSrc != null ? ((r.altMini && r.altMini[legSrc]) || '') : '';
+      }
+      // Clear stale procedures/dgmt on reversed route
+      st.depProc = '';
+      st.starProc = '';
+      st.iapProc = '';
+      st.arrProc = '';
+    } else {
+      for (let i = 0; i < 10; i++) {
+        st.pts[i].code = (r.pts && r.pts[i]) || '';
+        st.pts[i].freqSup = (r.freqSup && r.freqSup[i]) || '';
+        st.pts[i].freqInf = (r.freqInf && r.freqInf[i]) || '';
+      }
+      for (let i = 0; i < 9; i++) {
+        st.legs[i].distSupp = (r.distSupp && r.distSupp[i]) || 0;
+        st.legs[i].altPrev = (r.altPrev && r.altPrev[i]) || '';
+        st.legs[i].altMini = (r.altMini && r.altMini[i]) || '';
+      }
+      for (let i = 0; i < 5; i++) {
+        st.dgmtPts[i].code = (r.dgmtPts && r.dgmtPts[i]) || '';
+        st.dgmtPts[i].freqSup = (r.dgmtFreqSup && r.dgmtFreqSup[i]) || '';
+        st.dgmtPts[i].freqInf = (r.dgmtFreqInf && r.dgmtFreqInf[i]) || '';
+      }
+      for (let i = 0; i < 4; i++) {
+        st.dgmtLegs[i].distSupp = (r.dgmtDistSupp && r.dgmtDistSupp[i]) || 0;
+        st.dgmtLegs[i].altPrev = (r.dgmtAltPrev && r.dgmtAltPrev[i]) || '';
+        st.dgmtLegs[i].altMini = (r.dgmtAltMini && r.dgmtAltMini[i]) || '';
+      }
+      st.depProc = r.depProc || '';
+      st.starProc = r.starProc || '';
+      st.iapProc = r.iapProc || '';
+      st.arrProc = '';
     }
-    for (let i = 0; i < 9; i++) {
-      st.legs[i].distSupp = (r.distSupp && r.distSupp[i]) || 0;
-      st.legs[i].altPrev = (r.altPrev && r.altPrev[i]) || '';
-      st.legs[i].altMini = (r.altMini && r.altMini[i]) || '';
-    }
-    for (let i = 0; i < 5; i++) {
-      st.dgmtPts[i].code = (r.dgmtPts && r.dgmtPts[i]) || '';
-      st.dgmtPts[i].freqSup = (r.dgmtFreqSup && r.dgmtFreqSup[i]) || '';
-      st.dgmtPts[i].freqInf = (r.dgmtFreqInf && r.dgmtFreqInf[i]) || '';
-    }
-    for (let i = 0; i < 4; i++) {
-      st.dgmtLegs[i].distSupp = (r.dgmtDistSupp && r.dgmtDistSupp[i]) || 0;
-      st.dgmtLegs[i].altPrev = (r.dgmtAltPrev && r.dgmtAltPrev[i]) || '';
-      st.dgmtLegs[i].altMini = (r.dgmtAltMini && r.dgmtAltMini[i]) || '';
-    }
+
     st.climbAlt = r.climbAlt || 0;
     st.dgmtClimbAlt = r.dgmtClimbAlt || 0;
     st.decOverride = r.decOverride != null ? r.decOverride : null;
@@ -1002,7 +1136,7 @@
     ui.modal = null;
     ui.tab = stageKey;
     render();
-    showToast(`Trajet "${r.name}" chargé dans ${stageKey === 'etape1' ? 'Étape 1' : 'Étape 2'}`);
+    showToast(`Trajet "${r.name}"${reverse ? ' (inversé)' : ''} chargé dans ${stageKey === 'etape1' ? 'Étape 1' : 'Étape 2'}`);
   }
 
   function handleAction(btn) {
@@ -1199,12 +1333,68 @@
       return;
     }
     if (act === 'open-routes-modal') {
-      ui.modal = { type: 'routes', stage: btn.dataset.stage, q: '' };
+      ui.modal = {
+        type: 'routes',
+        stage: btn.dataset.stage,
+        filters: { q: '', dep: '', arr: '', dgmt: '', regime: 'ALL', date: '', sort: 'name' }
+      };
       renderModal();
       return;
     }
+    if (act === 'clear-route-filters') {
+      ui.routeSearch = '';
+      ui.routeDep = '';
+      ui.routeArr = '';
+      ui.routeDgmt = '';
+      ui.routeRegime = 'ALL';
+      ui.routeDate = '';
+      ui.routeSort = 'name';
+      render();
+      return;
+    }
     if (act === 'load-route') {
-      loadRouteIntoStage(Number(btn.dataset.idx), btn.dataset.stage);
+      loadRouteIntoStage(Number(btn.dataset.idx), btn.dataset.stage, false);
+      return;
+    }
+    if (act === 'load-route-reverse') {
+      loadRouteIntoStage(Number(btn.dataset.idx), btn.dataset.stage, true);
+      return;
+    }
+    if (act === 'load-route-dgmt') {
+      const r = db.routes[Number(btn.dataset.idx)];
+      const stageKey = btn.dataset.stage || 'etape1';
+      if (!r) return;
+      const st = state[stageKey];
+      const pts = (r.pts || []).filter(Boolean).slice(0, 5);
+      for (let i = 0; i < 5; i++) {
+        st.dgmtPts[i].code = pts[i] || '';
+        st.dgmtPts[i].freqSup = (r.freqSup && r.freqSup[i]) || '';
+        st.dgmtPts[i].freqInf = (r.freqInf && r.freqInf[i]) || '';
+      }
+      for (let i = 0; i < 4; i++) {
+        st.dgmtLegs[i].distSupp = (r.distSupp && r.distSupp[i]) || 0;
+        st.dgmtLegs[i].altPrev = (r.altPrev && r.altPrev[i]) || '';
+        st.dgmtLegs[i].altMini = (r.altMini && r.altMini[i]) || '';
+      }
+      autoSyncAltitudesFromNav(true);
+      saveState();
+      ui.modal = null;
+      ui.tab = stageKey;
+      render();
+      showToast(`Dégagement chargé depuis "${r.name}"`);
+      return;
+    }
+    if (act === 'rename-route') {
+      const idx = Number(btn.dataset.idx);
+      const r = db.routes[idx];
+      if (!r) return;
+      const next = prompt('Nouveau nom du trajet :', r.name);
+      if (next && next.trim()) {
+        r.name = next.trim();
+        saveDb();
+        render();
+        showToast('Trajet renommé');
+      }
       return;
     }
     if (act === 'delete-route') {
@@ -1217,15 +1407,42 @@
       }
       return;
     }
+    if (act === 'export-routes-json') {
+      downloadFile(JSON.stringify(db.routes, null, 2), `base_trajets_${new Date().toISOString().slice(0, 10)}.json`, 'application/json');
+      showToast(`${db.routes.length} trajets exportés (.json)`);
+      return;
+    }
+    if (act === 'import-routes-json') {
+      pickFile('.json', txt => {
+        try {
+          const arr = JSON.parse(txt);
+          if (!Array.isArray(arr)) throw new Error('Format JSON invalide');
+          let added = 0, updated = 0;
+          arr.forEach(item => {
+            if (!item || !item.name || !Array.isArray(item.pts)) return;
+            const existIdx = db.routes.findIndex(x => (x.name || '').toLowerCase() === item.name.toLowerCase());
+            if (existIdx >= 0) { db.routes[existIdx] = item; updated++; }
+            else { db.routes.unshift(item); added++; }
+          });
+          saveDb();
+          render();
+          showToast(`Import Trajets : +${added} ajoutés, ${updated} mis à jour`);
+        } catch (err) {
+          showToast('Import impossible : ' + err.message);
+        }
+      });
+      return;
+    }
     if (act === 'save-route-prompt') {
       const stageKey = btn.dataset.stage;
       const nav = global.NavEngine.computeNavigation(state, db.aircraft, ptsIndex)[stageKey];
       const defName = `${nav.dep || 'DEP'} - ${nav.arr || 'ARR'} (${nav.regime})`;
       const name = prompt('Nom du trajet à sauvegarder :', defName);
       if (!name) return;
+      const cleanName = name.trim();
       const st = state[stageKey];
-      db.routes.unshift({
-        name: name.trim(),
+      const record = {
+        name: cleanName,
         date: new Date().toISOString().slice(0, 10),
         dep: nav.dep, arr: nav.arr, dgmt: nav.dgmtCode,
         pts: nav.main.points.map(p => p.code),
@@ -1241,8 +1458,15 @@
         dgmtFreqSup: st.dgmtPts.map(p => p.freqSup || ''),
         dgmtFreqInf: st.dgmtPts.map(p => p.freqInf || ''),
         climbAlt: st.climbAlt, dgmtClimbAlt: st.dgmtClimbAlt,
-        decOverride: st.decOverride, regime: nav.regime
-      });
+        decOverride: st.decOverride, regime: nav.regime,
+        depProc: st.depProc || '', starProc: st.starProc || '', iapProc: st.iapProc || ''
+      };
+      const existIdx = db.routes.findIndex(r => (r.name || '').toLowerCase() === cleanName.toLowerCase());
+      if (existIdx >= 0 && confirm(`Un trajet nommé "${cleanName}" existe déjà.\nOK = remplacer le trajet existant\nAnnuler = ajouter un nouveau trajet`)) {
+        db.routes[existIdx] = record;
+      } else {
+        db.routes.unshift(record);
+      }
       saveDb();
       render();
       showToast(`Trajet "${name.trim()}" sauvegardé !`);

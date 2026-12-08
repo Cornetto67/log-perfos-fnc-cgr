@@ -725,53 +725,195 @@
     `;
   }
 
-  function renderTrajetsManager(routes, ui) {
-    const q = (ui.routeSearch || '').trim().toUpperCase();
-    const filtered = routes.filter((r, idx) => {
-      r._idx = idx;
-      if (!q) return true;
-      return (r.name || '').toUpperCase().includes(q)
-        || (r.dep || '').toUpperCase().includes(q)
-        || (r.arr || '').toUpperCase().includes(q)
-        || (r.pts || []).some(p => (p || '').toUpperCase().includes(q));
+  // Helper: Filter & sort routes cleanly (shared by Trajets tab & Gérer/Charger modal!)
+  function filterRoutesList(routes, filters) {
+    const f = filters || {};
+    const q = (f.q || '').trim().toUpperCase();
+    const dep = (f.dep || '').trim().toUpperCase();
+    const arr = (f.arr || '').trim().toUpperCase();
+    const dgmt = (f.dgmt || '').trim().toUpperCase();
+    const regime = (f.regime || 'ALL').toUpperCase();
+    const dateQ = (f.date || '').trim();
+    const sortBy = f.sort || 'name';
+
+    const list = [];
+    for (let i = 0; i < routes.length; i++) {
+      const r = routes[i];
+      if (!r) continue;
+      const rDep = (r.dep || (r.pts && r.pts[0]) || '').toUpperCase();
+      const nonEmptyPts = (r.pts || []).filter(Boolean);
+      const rArr = (r.arr || (nonEmptyPts.length ? nonEmptyPts[nonEmptyPts.length - 1] : '')).toUpperCase();
+      const nonEmptyDgmt = (r.dgmtPts || []).filter(Boolean);
+      const rDgmt = (r.dgmt || (nonEmptyDgmt.length ? nonEmptyDgmt[nonEmptyDgmt.length - 1] : '')).toUpperCase();
+      const rReg = (r.regime || 'IFR').toUpperCase();
+      const rDate = String(r.date || '');
+
+      if (dep && rDep !== dep) continue;
+      if (arr && rArr !== arr) continue;
+      if (dgmt && rDgmt !== dgmt) continue;
+      if (regime !== 'ALL' && rReg !== regime) continue;
+      if (dateQ && !rDate.includes(dateQ)) continue;
+      if (q) {
+        const hay = [r.name, rDep, rArr, rDgmt, rReg, rDate, ...nonEmptyPts, ...nonEmptyDgmt].join(' ').toUpperCase();
+        if (!hay.includes(q)) continue;
+      }
+      list.push({ r, idx: i, dep: rDep, arr: rArr, dgmt: rDgmt, regime: rReg, date: rDate, pts: nonEmptyPts, dgmtPts: nonEmptyDgmt });
+    }
+
+    list.sort((a, b) => {
+      if (sortBy === 'date_desc') return (b.date || '').localeCompare(a.date || '');
+      if (sortBy === 'date_asc') return (a.date || '').localeCompare(b.date || '');
+      if (sortBy === 'dep') return (a.dep || '').localeCompare(b.dep || '') || (a.arr || '').localeCompare(b.arr || '');
+      if (sortBy === 'arr') return (a.arr || '').localeCompare(b.arr || '') || (a.dep || '').localeCompare(b.dep || '');
+      return (a.r.name || '').localeCompare(b.r.name || '');
     });
+    return list;
+  }
+
+  function extractRouteFilterFacets(routes) {
+    const deps = new Set(), arrs = new Set(), dgmts = new Set(), years = new Set();
+    routes.forEach(r => {
+      if (!r) return;
+      const nonEmptyPts = (r.pts || []).filter(Boolean);
+      const d = (r.dep || nonEmptyPts[0] || '').toUpperCase();
+      const a = (r.arr || (nonEmptyPts.length ? nonEmptyPts[nonEmptyPts.length - 1] : '')).toUpperCase();
+      const nonEmptyDgmt = (r.dgmtPts || []).filter(Boolean);
+      const g = (r.dgmt || (nonEmptyDgmt.length ? nonEmptyDgmt[nonEmptyDgmt.length - 1] : '')).toUpperCase();
+      if (d) deps.add(d);
+      if (a) arrs.add(a);
+      if (g) dgmts.add(g);
+      const yr = String(r.date || '').slice(0, 4);
+      if (/^\d{4}$/.test(yr)) years.add(yr);
+    });
+    return {
+      deps: Array.from(deps).sort(),
+      arrs: Array.from(arrs).sort(),
+      dgmts: Array.from(dgmts).sort(),
+      years: Array.from(years).sort().reverse()
+    };
+  }
+
+  function renderTrajetsManager(routes, ui) {
+    const filters = {
+      q: ui.routeSearch || '',
+      dep: ui.routeDep || '',
+      arr: ui.routeArr || '',
+      dgmt: ui.routeDgmt || '',
+      regime: ui.routeRegime || 'ALL',
+      date: ui.routeDate || '',
+      sort: ui.routeSort || 'name'
+    };
+    const facets = extractRouteFilterFacets(routes);
+    const filtered = filterRoutesList(routes, filters);
+    const hasFilters = !!(filters.q || filters.dep || filters.arr || filters.dgmt || filters.regime !== 'ALL' || filters.date);
 
     return `
       <div class="card">
         <div class="card-header navy-hdr">
-          <span>🗺 Base des Trajets (${filtered.length} / ${routes.length})</span>
+          <span>📂 Gestion des Trajets (${filtered.length} / ${routes.length})</span>
           <div class="flex-row">
-            <button class="btn btn-sm btn-success" data-action="save-route-prompt" data-stage="etape1">+ Sauver Étape 1</button>
-            <button class="btn btn-sm btn-success" data-action="save-route-prompt" data-stage="etape2">+ Sauver Étape 2</button>
+            <button type="button" class="btn btn-sm btn-success" data-action="save-route-prompt" data-stage="etape1">+ Sauver Étape 1</button>
+            <button type="button" class="btn btn-sm btn-success" data-action="save-route-prompt" data-stage="etape2">+ Sauver Étape 2</button>
+            <button type="button" class="btn btn-sm" data-action="export-routes-json" title="Exporter la base Trajets (.json)">⬇ Exporter</button>
+            <button type="button" class="btn btn-sm" data-action="import-routes-json" title="Importer / fusionner des trajets (.json)">⬆ Importer</button>
           </div>
         </div>
         <div class="card-body">
-          <input type="search" class="cell-input mb-8" placeholder="Rechercher un trajet (ex: LFMC, LFMV, LFTH, IFR...)"
-            data-ui-search="routeSearch" value="${esc(ui.routeSearch || '')}">
+          <!-- Exact Excel UserFormGestionTrajets Multi-Criteria Filter Bar -->
+          <div class="route-filter-grid">
+            <div class="param-box">
+              <label>🛫 Départ</label>
+              <select class="cell-input" data-ui-select="routeDep">
+                <option value="">Tous (${facets.deps.length})</option>
+                ${facets.deps.map(d => `<option value="${esc(d)}" ${filters.dep === d ? 'selected' : ''}>${esc(d)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="param-box">
+              <label>🛬 Arrivée</label>
+              <select class="cell-input" data-ui-select="routeArr">
+                <option value="">Toutes (${facets.arrs.length})</option>
+                ${facets.arrs.map(a => `<option value="${esc(a)}" ${filters.arr === a ? 'selected' : ''}>${esc(a)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="param-box">
+              <label>🛡 Dégagement</label>
+              <select class="cell-input" data-ui-select="routeDgmt">
+                <option value="">Tous (${facets.dgmts.length})</option>
+                ${facets.dgmts.map(g => `<option value="${esc(g)}" ${filters.dgmt === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="param-box">
+              <label>Régime</label>
+              <select class="cell-input" data-ui-select="routeRegime">
+                <option value="ALL" ${filters.regime === 'ALL' ? 'selected' : ''}>Tous</option>
+                <option value="IFR" ${filters.regime === 'IFR' ? 'selected' : ''}>IFR</option>
+                <option value="VFR" ${filters.regime === 'VFR' ? 'selected' : ''}>VFR</option>
+              </select>
+            </div>
+            <div class="param-box">
+              <label>📅 Date / Année</label>
+              <select class="cell-input" data-ui-select="routeDate">
+                <option value="">Toutes</option>
+                ${facets.years.map(y => `<option value="${esc(y)}" ${filters.date === y ? 'selected' : ''}>${esc(y)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="param-box">
+              <label>Tri</label>
+              <select class="cell-input" data-ui-select="routeSort">
+                <option value="name" ${filters.sort === 'name' ? 'selected' : ''}>Nom (A → Z)</option>
+                <option value="date_desc" ${filters.sort === 'date_desc' ? 'selected' : ''}>Date (récent)</option>
+                <option value="dep" ${filters.sort === 'dep' ? 'selected' : ''}>Départ</option>
+                <option value="arr" ${filters.sort === 'arr' ? 'selected' : ''}>Arrivée</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="flex-row mb-8" style="gap:6px;">
+            <input type="search" class="cell-input" style="flex:1;" placeholder="Filtrer par mot-clé ou point intermédiaire (ex: MTG, FJR, POMEG, via...)..."
+              data-ui-search="routeSearch" value="${esc(filters.q)}">
+            ${hasFilters ? `<button type="button" class="btn btn-sm btn-danger" data-action="clear-route-filters">✕ Supprimer filtres</button>` : ''}
+          </div>
+
           <div class="table-scroll">
             <table class="avi-table">
               <thead>
-                <tr><th style="text-align:left;">Nom du trajet</th><th>Régime</th><th style="text-align:left;">Route</th><th>Actions</th></tr>
+                <tr>
+                  <th style="text-align:left;width:24%;">Trajet / Date</th>
+                  <th style="width:13%;">Dép → Arr</th>
+                  <th style="width:7%;">Rég.</th>
+                  <th style="text-align:left;">Points &amp; Dégagement</th>
+                  <th style="width:24%;">Actions</th>
+                </tr>
               </thead>
               <tbody>
-                ${filtered.slice(0, 80).map(r => `
+                ${filtered.length ? filtered.slice(0, 120).map(item => `
                   <tr>
-                    <td><strong>${esc(r.name)}</strong><span class="val-sub">${esc(r.date || '')}</span></td>
-                    <td class="center-col"><span class="pill pill-info">${esc(r.regime || 'IFR')}</span></td>
-                    <td class="mono" style="font-size:11.5px;">${esc((r.pts || []).filter(Boolean).join(' → '))}
-                      ${(r.dgmtPts || []).filter(Boolean).length ? `<br><span style="color:var(--text-muted);">Dgmt: ${esc(r.dgmtPts.filter(Boolean).join(' → '))}</span>` : ''}
+                    <td>
+                      <strong>${esc(item.r.name)}</strong>
+                      <span class="val-sub">${esc(item.date || '—')}</span>
+                    </td>
+                    <td class="center-col mono" style="font-weight:800;font-size:12px;">
+                      ${esc(item.dep || '—')} → ${esc(item.arr || '—')}
+                      ${item.dgmt ? `<div style="font-size:10px;color:#ea580c;">Dég: ${esc(item.dgmt)}</div>` : ''}
+                    </td>
+                    <td class="center-col"><span class="pill ${item.regime === 'VFR' ? 'pill-ok' : 'pill-info'}">${esc(item.regime)}</span></td>
+                    <td class="mono" style="font-size:11.5px;">
+                      ${esc(item.pts.join(' → '))}
+                      ${item.dgmtPts.length ? `<br><span style="color:var(--text-muted);font-size:10.5px;">Dgmt: ${esc(item.dgmtPts.join(' → '))}</span>` : ''}
                     </td>
                     <td class="center-col" style="white-space:nowrap;">
-                      <button class="btn btn-sm btn-primary" data-action="load-route" data-idx="${r._idx}" data-stage="etape1">→ Ét.1</button>
-                      <button class="btn btn-sm" data-action="load-route" data-idx="${r._idx}" data-stage="etape2">→ Ét.2</button>
-                      <button class="btn btn-sm btn-danger" data-action="delete-route" data-idx="${r._idx}">🗑</button>
+                      <button type="button" class="btn btn-sm btn-primary" data-action="load-route" data-idx="${item.idx}" data-stage="etape1" title="Charger dans Log Étape 1">→ Ét.1</button>
+                      <button type="button" class="btn btn-sm" data-action="load-route" data-idx="${item.idx}" data-stage="etape2" title="Charger dans Log Étape 2">→ Ét.2</button>
+                      <button type="button" class="btn btn-sm" data-action="load-route-reverse" data-idx="${item.idx}" data-stage="etape1" title="Inverser (vol retour) et charger dans Étape 1">⇄ Ret.</button>
+                      <button type="button" class="btn btn-sm" data-action="rename-route" data-idx="${item.idx}" title="Renommer ce trajet">✏</button>
+                      <button type="button" class="btn btn-sm btn-danger" data-action="delete-route" data-idx="${item.idx}" title="Supprimer">🗑</button>
                     </td>
                   </tr>
-                `).join('')}
+                `).join('') : `<tr><td colspan="5" class="center-col" style="padding:18px;color:var(--text-muted);">Aucun trajet ne correspond aux filtres sélectionnés.</td></tr>`}
               </tbody>
             </table>
           </div>
-          ${filtered.length > 80 ? `<p class="val-sub mt-8">Affichage des 80 premiers résultats — affinez la recherche.</p>` : ''}
+          ${filtered.length > 120 ? `<p class="val-sub mt-8">Affichage des 120 premiers résultats — affinez vos filtres ci-dessus.</p>` : ''}
         </div>
       </div>
     `;
@@ -946,6 +1088,8 @@
     renderFplView,
     renderBasesView,
     renderTrajetsManager,
+    filterRoutesList,
+    extractRouteFilterFacets,
     renderPointsManager,
     renderMachinesManager
   };

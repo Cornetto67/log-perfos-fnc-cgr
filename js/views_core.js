@@ -538,7 +538,7 @@
             <span style="font-size:11px;opacity:.85;">⤢ Agrandir</span>
           </div>
           <div id="mini-map-${key}" class="minimap-canvas"></div>
-          <div class="minimap-expand-hint">Cliquer pour agrandir (OACI 1/500k · 1/1M · Routier · Routes IFR/VFR)</div>
+          <div class="minimap-expand-hint">Cliquer pour agrandir (OACI 1/500k · 1/1M Aéro · Routier IFR Inf/Sup)</div>
         </div>
 
         <div class="card" style="margin:0;">

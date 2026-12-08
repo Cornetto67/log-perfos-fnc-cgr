@@ -1,41 +1,51 @@
 /* ==========================================================================
-   map.js — Carte Aéronautique France + Corse + Pays Frontaliers (Leaflet)
-   - Miniature interactive intégrée aux Logs Étape 1 & 2 (clic -> plein écran)
-   - Fonds sélectionnables :
-       * OACI 1/500k (IGN SCAN-OACI)
-       * IGN 1/1 000 000 (IGN SCAN-1000)
-       * IGN 1/250k Régional (IGN SCAN-REGIONAL)
-       * Routier IGN (PLANIGNV2)
-       * OFM Europe VFR (France + pays frontaliers)
-       * Relief (OpenTopoMap)
-       * Satellite IGN (ORTHOPHOTOS HR)
-       * Plan OSM
-       * Hors-ligne (vectoriel France + Corse + graticule)
-   - Surcouches aéronautiques sélectionnables (ON/OFF sur tout fond) :
-       * Routes IFR (289 Airways officielles SIA ENR 3.2 — 100 % hors-ligne !)
-       * Zones / Aero VFR (surcouche transparente OFM Aero sur 1/1M / Routier / Sat)
-       * Étape 1, Étape 2, Procédures (SID / STAR / Percée), AD/Balises
+   map.js — Cartographie 100 % Aéronautique France + Corse + Frontaliers
+   Fonds aéronautiques sélectionnables (zéro carte routière voiture !) :
+     1. OACI 1/500k       : IGN/SIA officielle OACI-VFR 1:500 000
+     2. OFM VFR Eur.      : OpenFlightMaps VFR Europe (FR + pays frontaliers)
+     3. Routier IFR Inf.  : Carte croisière IFR Espace Inférieur (<=FL195, 100 % hors-ligne!)
+                            Airways SIA ENR 3.2 + points RNAV + VOR/NDB + AD IFR
+     4. Routier IFR Sup.  : Carte croisière IFR Espace Supérieur (>FL195, 100 % hors-ligne!)
+     5. 1/1M Aéro         : Vue macro 1:1 000 000 (relief estompé + Zones VFR + Airways + Balises)
+     6. Relief Montagne   : OpenTopoMap (Alpes / Pyrénées / Corse)
+     7. Satellite IGN HR  : Photo aérienne HD (repérage terrains / DZ / hélistations)
+   Surcouches indépendantes : ✈ Airways IFR, 🌐 Zones VFR, Ét.1, Ét.2, Proc. (SID/STAR/Percée), AD/Balises
    ========================================================================== */
 
 (function (global) {
   'use strict';
 
   const OFFLINE_POLYGONS = [
+    // France métropolitaine
     [[51.09,2.54],[50.95,1.85],[50.08,1.38],[49.50,0.10],[49.68,-1.94],[48.64,-2.02],[48.45,-4.77],[47.74,-4.35],[47.25,-2.52],[46.16,-1.15],[45.58,-1.10],[43.38,-1.78],[42.80,0.00],[42.43,3.17],[43.30,3.50],[43.30,5.37],[43.08,6.15],[43.78,7.50],[44.85,6.75],[45.88,6.86],[46.20,6.15],[46.40,6.80],[47.56,7.56],[48.97,8.23],[49.47,6.37],[50.00,4.85],[50.79,3.15],[51.09,2.54]],
+    // Corse
     [[43.00,9.40],[42.65,9.45],[41.90,9.40],[41.38,9.20],[41.55,8.85],[41.92,8.74],[42.30,8.55],[42.57,8.75],[42.70,9.28],[43.00,9.40]]
   ];
 
-  const BASEMAPS = [
-    { id: 'oaci', label: 'OACI 1/500k (IGN)' },
-    { id: 'ign1m', label: 'IGN 1/1 000 000' },
-    { id: 'ign250', label: 'IGN 1/250k Régional' },
-    { id: 'routier', label: 'Routier (Plan IGN)' },
-    { id: 'ofm', label: 'OFM Europe VFR' },
-    { id: 'topo', label: 'Relief (Topo)' },
-    { id: 'sat', label: 'Satellite (IGN HR)' },
-    { id: 'osm', label: 'Plan OSM' },
-    { id: 'offline', label: 'Hors-ligne vectoriel' }
+  // Simplified bordering coastlines/borders for clean IFR Routier context (BE, DE, CH, IT, ES, UK South)
+  const BORDER_LINES = [
+    // UK South coast
+    [[50.10,-5.50],[50.35,-4.15],[50.70,-2.00],[50.82,-0.15],[51.12,1.32],[51.40,1.45]],
+    // Belgium / Netherlands / Germany coast
+    [[51.09,2.54],[51.35,3.35],[51.95,4.10],[52.50,4.60]],
+    // Spain Mediterranean & Atlantic north
+    [[42.43,3.17],[41.38,2.18],[40.70,0.85],[39.50,-0.35]],
+    [[43.38,-1.78],[43.45,-3.80],[43.55,-5.60]],
+    // Italy NW coast
+    [[43.78,7.50],[44.40,8.93],[44.05,9.85],[43.55,10.30],[42.40,11.15],[41.80,12.25]]
   ];
+
+  const BASEMAPS = [
+    { id: 'oaci', label: 'OACI 1/500k (SIA/IGN)' },
+    { id: 'aero1m', label: '1/1M Aéro (VFR + IFR)' },
+    { id: 'ifr_low', label: 'Routier IFR Inf. (≤FL195 · Hors-ligne)' },
+    { id: 'ifr_high', label: 'Routier IFR Sup. (>FL195 · Hors-ligne)' },
+    { id: 'ofm', label: 'OFM VFR Europe (Frontaliers)' },
+    { id: 'topo', label: 'Relief Montagne (Topo)' },
+    { id: 'sat', label: 'Satellite IGN HR (DZ/AD)' }
+  ];
+
+  const VALID_BASEMAPS = new Set(BASEMAPS.map(b => b.id));
 
   let miniMap = null;
   let fullMap = null;
@@ -46,9 +56,14 @@
   let fullRouteGroup = null;
   let fullNearbyGroup = null;
 
+  function loadInitialBasemap() {
+    const saved = localStorage.getItem('log_perfos_basemap') || 'oaci';
+    return VALID_BASEMAPS.has(saved) ? saved : 'oaci';
+  }
+
   const mapUi = {
     isOpen: false,
-    basemap: localStorage.getItem('log_perfos_basemap') || 'oaci',
+    basemap: loadInitialBasemap(),
     showE1: true,
     showE2: true,
     showProcs: true,
@@ -64,6 +79,10 @@
       lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;
   }
 
+  function isRoutierMode(bm) {
+    return bm === 'ifr_low' || bm === 'ifr_high';
+  }
+
   function createTileLayer(kind) {
     if (!global.L) return null;
     if (kind === 'oaci') {
@@ -72,69 +91,22 @@
         '&apikey=ign_scan_ws&LAYER=GEOGRAPHICALGRIDSYSTEMS.MAPS.SCAN-OACI&STYLE=normal' +
         '&FORMAT=image/jpeg&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}',
         {
-          minZoom: 5,
-          minNativeZoom: 6,
-          maxZoom: 13,
-          maxNativeZoom: 11,
-          attribution: '© IGN Géoplateforme — OACI-VFR 1:500 000'
+          minZoom: 5, minNativeZoom: 6, maxZoom: 13, maxNativeZoom: 11,
+          attribution: '© IGN / SIA — OACI-VFR 1:500 000'
         }
       );
     }
-    if (kind === 'ign1m') {
-      return L.tileLayer(
-        'https://data.geopf.fr/wmts?SERVICE=WMTS&VERSION=1.0.0&REQUEST=GetTile' +
-        '&LAYER=IGNF_CARTES_SCAN-1000&STYLE=SCAN1000&FORMAT=image/jpeg' +
-        '&TILEMATRIXSET=PM_0_10&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}',
-        {
-          minZoom: 5,
-          minNativeZoom: 5,
-          maxZoom: 13,
-          maxNativeZoom: 10,
-          attribution: '© IGN Géoplateforme — SCAN 1000 (1:1 000 000)'
-        }
-      );
-    }
-    if (kind === 'ign250') {
-      return L.tileLayer(
-        'https://data.geopf.fr/wmts?SERVICE=WMTS&VERSION=1.0.0&REQUEST=GetTile' +
-        '&LAYER=IGNF_CARTES_SCAN-REGIONAL&STYLE=SCANREG&FORMAT=image/jpeg' +
-        '&TILEMATRIXSET=PM_0_12&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}',
-        {
-          minZoom: 5,
-          minNativeZoom: 5,
-          maxZoom: 14,
-          maxNativeZoom: 12,
-          attribution: '© IGN Géoplateforme — SCAN Régional (1:250 000)'
-        }
-      );
-    }
-    if (kind === 'routier') {
-      return L.tileLayer(
-        'https://data.geopf.fr/wmts?SERVICE=WMTS&VERSION=1.0.0&REQUEST=GetTile' +
-        '&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&FORMAT=image/png' +
-        '&TILEMATRIXSET=PM_0_19&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}',
-        {
-          minZoom: 5,
-          minNativeZoom: 5,
-          maxZoom: 17,
-          maxNativeZoom: 16,
-          attribution: '© IGN Géoplateforme — Plan IGN v2 (Routier)'
-        }
-      );
-    }
-    if (kind === 'sat') {
-      return L.tileLayer(
-        'https://data.geopf.fr/wmts?SERVICE=WMTS&VERSION=1.0.0&REQUEST=GetTile' +
-        '&LAYER=HR.ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&FORMAT=image/jpeg' +
-        '&TILEMATRIXSET=PM_6_19&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}',
-        {
-          minZoom: 5,
-          minNativeZoom: 6,
-          maxZoom: 18,
-          maxNativeZoom: 18,
-          attribution: '© IGN Géoplateforme — BD ORTHO HR'
-        }
-      );
+    if (kind === 'aero1m') {
+      // Vue aéronautique 1:1 000 000 : fond relief OpenFlightMaps estompé + surcouche Aero VFR + Airways IFR !
+      return L.layerGroup([
+        L.tileLayer('https://nwy-tiles-api.prod.newaydata.com/tiles/{z}/{x}/{y}.jpg?path=latest/base/latest', {
+          minZoom: 5, minNativeZoom: 7, maxZoom: 12, maxNativeZoom: 10, opacity: 0.72,
+          attribution: '1:1M Aéro © openflightmaps.org + SIA ENR 3.2'
+        }),
+        L.tileLayer('https://nwy-tiles-api.prod.newaydata.com/tiles/{z}/{x}/{y}.png?path=latest/aero/latest', {
+          minZoom: 5, minNativeZoom: 7, maxZoom: 12, maxNativeZoom: 10, opacity: 0.95
+        })
+      ]);
     }
     if (kind === 'ofm') {
       return L.layerGroup([
@@ -150,48 +122,61 @@
     if (kind === 'topo') {
       return L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
         minZoom: 4, maxZoom: 15,
-        attribution: '© OpenTopoMap / OSM'
+        attribution: '© OpenTopoMap'
       });
     }
-    if (kind === 'osm') {
-      return L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        minZoom: 4, maxZoom: 17,
-        attribution: '© OpenStreetMap'
-      });
+    if (kind === 'sat') {
+      return L.tileLayer(
+        'https://data.geopf.fr/wmts?SERVICE=WMTS&VERSION=1.0.0&REQUEST=GetTile' +
+        '&LAYER=HR.ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&FORMAT=image/jpeg' +
+        '&TILEMATRIXSET=PM_6_19&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}',
+        {
+          minZoom: 5, minNativeZoom: 6, maxZoom: 18, maxNativeZoom: 18,
+          attribution: '© IGN Géoplateforme — BD ORTHO HR'
+        }
+      );
     }
+    // ifr_low & ifr_high use the crisp offline Jeppesen/SIA vector aeronautical basemap!
     return null;
   }
 
   function createVfrAeroOverlay() {
     if (!global.L) return null;
     return L.tileLayer('https://nwy-tiles-api.prod.newaydata.com/tiles/{z}/{x}/{y}.png?path=latest/aero/latest', {
-      minZoom: 5,
-      minNativeZoom: 7,
-      maxZoom: 14,
-      maxNativeZoom: 12,
-      opacity: 0.9,
-      zIndex: 350,
+      minZoom: 5, minNativeZoom: 7, maxZoom: 14, maxNativeZoom: 12, opacity: 0.92, zIndex: 350,
       attribution: 'Espaces VFR © openflightmaps.org'
     });
   }
 
   function addOfflineVectorBase(map) {
     const grp = L.layerGroup();
-    for (let lat = 40; lat <= 52; lat += 2) {
-      L.polyline([[lat, -6], [lat, 13]], { color: '#94a3b8', weight: 0.7, opacity: 0.45, dashArray: '3 4', interactive: false }).addTo(grp);
+    // 1-degree aviation graticule (France + Corse + bordering FIRs)
+    for (let lat = 40; lat <= 52; lat += 1) {
+      L.polyline([[lat, -6], [lat, 13]], {
+        color: '#94a3b8', weight: lat % 2 === 0 ? 0.7 : 0.4, opacity: lat % 2 === 0 ? 0.45 : 0.25,
+        dashArray: '3 4', interactive: false
+      }).addTo(grp);
     }
-    for (let lon = -6; lon <= 12; lon += 2) {
-      L.polyline([[39, lon], [53, lon]], { color: '#94a3b8', weight: 0.7, opacity: 0.45, dashArray: '3 4', interactive: false }).addTo(grp);
+    for (let lon = -6; lon <= 12; lon += 1) {
+      L.polyline([[39, lon], [53, lon]], {
+        color: '#94a3b8', weight: lon % 2 === 0 ? 0.7 : 0.4, opacity: lon % 2 === 0 ? 0.45 : 0.25,
+        dashArray: '3 4', interactive: false
+      }).addTo(grp);
     }
+    BORDER_LINES.forEach(line => {
+      L.polyline(line, { color: '#94a3b8', weight: 1.3, opacity: 0.7, interactive: false }).addTo(grp);
+    });
     OFFLINE_POLYGONS.forEach(poly => {
-      L.polygon(poly, { color: '#334155', weight: 1.8, fillColor: '#e2e8f0', fillOpacity: 0.45, interactive: false }).addTo(grp);
+      L.polygon(poly, {
+        color: '#475569', weight: 1.6, fillColor: '#f8fafc', fillOpacity: 0.92, interactive: false
+      }).addTo(grp);
     });
     grp.addTo(map);
     return grp;
   }
 
   // -------------------------------------------------------------------------
-  // 100 % OFFLINE IFR AIRWAYS OVERLAY (SIA ENR 3.2 — 289 airways, 995 segs!)
+  // 100 % OFFLINE ROUTIER IFR (SIA ENR 3.2 Airways + RNAV △ + VOR/NDB + AD)
   // -------------------------------------------------------------------------
   function buildPtsLookup(dbPoints) {
     const map = Object.create(null);
@@ -199,7 +184,7 @@
       for (let i = 0; i < dbPoints.length; i++) {
         const p = dbPoints[i];
         if (p && p[0] && isValidLatLon(p[3], p[4])) {
-          map[String(p[0]).toUpperCase()] = [p[3], p[4]];
+          map[String(p[0]).toUpperCase()] = { lat: p[3], lon: p[4], type: p[2] || '', desc: p[1] || '', alt: p[5], freq: p[7] || '', dme: p[8] || '' };
         }
       }
     }
@@ -208,7 +193,7 @@
       Object.keys(awy.pts).forEach(k => {
         const ll = awy.pts[k];
         if (Array.isArray(ll) && isValidLatLon(ll[0], ll[1]) && !map[k]) {
-          map[k] = ll;
+          map[k] = { lat: ll[0], lon: ll[1], type: 'RNAV', desc: 'ENR 3.2', alt: null, freq: '', dme: '' };
         }
       });
     }
@@ -221,10 +206,17 @@
     return ft + ' ft';
   }
 
-  function drawIfrAirwaysOverlay(targetMap, targetGroup, dbPoints, interactive) {
-    if (!targetMap || !targetGroup) return;
+  function drawIfrAirwaysOverlay(targetMap, targetGroup, dbPoints, interactive, basemapId) {
+    if (!targetMap || !targetGroup || !targetMap._loaded) return;
     targetGroup.clearLayers();
-    if (!mapUi.showIfrRoutes) return;
+
+    const bm = basemapId || mapUi.basemap;
+    const isLowRoutier = bm === 'ifr_low';
+    const isHighRoutier = bm === 'ifr_high';
+    const isAero1m = bm === 'aero1m';
+    const enabled = isLowRoutier || isHighRoutier || isAero1m || mapUi.showIfrRoutes;
+    if (!enabled) return;
+
     const awy = global.APP_AIRWAYS;
     if (!awy || !Array.isArray(awy.edges)) return;
 
@@ -234,25 +226,32 @@
     const ptMap = buildPtsLookup(dbPoints);
 
     const labeledAirways = new Set();
+    const airwayNodes = new Set();
     let drawn = 0;
 
     for (let i = 0; i < awy.edges.length; i++) {
       const [name, u, v, dist, lowFt, highFt, dir] = awy.edges[i];
+      // Filter by altitude band in Routier Inf / Routier Sup / 1/1M Aéro!
+      if ((isLowRoutier || isAero1m) && lowFt >= 19500) continue;
+      if (isHighRoutier && highFt <= 19500) continue;
+
       const p1 = ptMap[u], p2 = ptMap[v];
       if (!p1 || !p2) continue;
-      // Fast bbox reject
-      if (Math.max(p1[0], p2[0]) < s || Math.min(p1[0], p2[0]) > n ||
-          Math.max(p1[1], p2[1]) < w || Math.min(p1[1], p2[1]) > e) continue;
+      if (Math.max(p1.lat, p2.lat) < s || Math.min(p1.lat, p2.lat) > n ||
+          Math.max(p1.lon, p2.lon) < w || Math.min(p1.lon, p2.lon) > e) continue;
 
       const isUpperOnly = lowFt >= 19500;
-      const col = isUpperOnly ? '#4f46e5' : '#0369a1';
-      const pl = L.polyline([p1, p2], {
+      const col = isHighRoutier ? '#4338ca' : (isUpperOnly ? '#4f46e5' : '#0369a1');
+      const pl = L.polyline([[p1.lat, p1.lon], [p2.lat, p2.lon]], {
         color: col,
-        weight: interactive ? (z >= 8 ? 2 : 1.4) : 1.1,
-        opacity: isUpperOnly ? 0.55 : 0.78,
-        dashArray: isUpperOnly ? '5 4' : null,
+        weight: interactive ? ((isLowRoutier || isHighRoutier) ? 2.1 : (z >= 8 ? 1.8 : 1.3)) : 1.1,
+        opacity: (isLowRoutier || isHighRoutier) ? 0.88 : (isUpperOnly ? 0.55 : 0.78),
+        dashArray: (isUpperOnly && !isHighRoutier) ? '5 4' : null,
         interactive
       }).addTo(targetGroup);
+
+      airwayNodes.add(u);
+      airwayNodes.add(v);
 
       if (interactive) {
         const dirTxt = dir === 1 ? `${u} → ${v} (sens unique)` : (dir === -1 ? `${v} → ${u} (sens unique)` : `${u} ↔ ${v}`);
@@ -265,17 +264,18 @@
           </div>
         `);
 
-        // Label airway name cleanly once per airway in view at zoom >= 7
-        if (z >= 7 && !labeledAirways.has(name) && drawn < 220) {
-          const midLat = (p1[0] + p2[0]) / 2;
-          const midLon = (p1[1] + p2[1]) / 2;
+        // Airway designator pill + MEA in Routier IFR modes!
+        if (z >= 7 && !labeledAirways.has(name) && drawn < 260) {
+          const midLat = (p1.lat + p2.lat) / 2;
+          const midLon = (p1.lon + p2.lon) / 2;
           if (midLat >= s && midLat <= n && midLon >= w && midLon <= e) {
             labeledAirways.add(name);
+            const meaTag = (isLowRoutier || isHighRoutier) && z >= 8 ? ` <small style="opacity:.75;">${fmtFl(lowFt)}</small>` : '';
             L.marker([midLat, midLon], {
               interactive: false,
               icon: L.divIcon({
                 className: 'map-awy-badge',
-                html: `<span style="border-color:${col};color:${col};">${name}</span>`,
+                html: `<span style="border-color:${col};color:${col};">${name}${meaTag}</span>`,
                 iconSize: null
               })
             }).addTo(targetGroup);
@@ -283,6 +283,71 @@
         }
       }
       drawn++;
+    }
+
+    // In dedicated Routier IFR modes (Inférieur / Supérieur), render authentic RNAV △ fixes, VOR/NDB navaids & IFR airfields!
+    if ((isLowRoutier || isHighRoutier) && interactive && z >= 7) {
+      let nodeCount = 0;
+      airwayNodes.forEach(code => {
+        if (nodeCount > 180) return;
+        const p = ptMap[code];
+        if (!p || p.lat < s || p.lat > n || p.lon < w || p.lon > e) return;
+        const isNav = p.type === 'Balise' || !!p.freq;
+        const col = isNav ? '#6d28d9' : '#0f172a';
+        const m = L.circleMarker([p.lat, p.lon], {
+          radius: isNav ? 4.5 : 2.8,
+          color: '#ffffff',
+          weight: 1.2,
+          fillColor: col,
+          fillOpacity: 0.95
+        }).addTo(targetGroup);
+
+        if (z >= 8 || isNav) {
+          const lbl = isNav && p.freq ? `${code} ${p.freq}` : code;
+          m.bindTooltip(lbl, {
+            permanent: z >= 9 || (isNav && z >= 8),
+            direction: 'right',
+            offset: [5, 0],
+            className: isNav ? 'map-ifr-nav-tip' : 'map-ifr-wpt-tip'
+          });
+        }
+        m.bindPopup(`
+          <div style="font-size:12px;line-height:1.35;">
+            <strong style="color:${col};">${code}</strong> <span style="color:#64748b;">(${p.type || 'RNAV'})</span><br>
+            ${p.desc ? p.desc + '<br>' : ''}
+            ${p.freq ? `<span style="color:#1d4ed8;font-family:monospace;">${p.freq}${p.dme ? ' / ' + p.dme : ''}</span><br>` : ''}
+            <div style="display:flex;gap:4px;margin-top:5px;">
+              <button type="button" class="btn btn-sm btn-primary" style="min-height:26px;font-size:11px;" data-action="map-add-pt" data-stage="etape1" data-code="${code}">+ Ét.1</button>
+              <button type="button" class="btn btn-sm btn-success" style="min-height:26px;font-size:11px;" data-action="map-add-pt" data-stage="etape2" data-code="${code}">+ Ét.2</button>
+            </div>
+          </div>
+        `);
+        nodeCount++;
+      });
+
+      // Also plot IFR Aerodromes (those in procedures DB + main LFxx ADs) on Routier IFR
+      const ifrAds = (global.APP_PROCEDURES && global.APP_PROCEDURES.ads) || {};
+      let adCount = 0;
+      Object.keys(ifrAds).forEach(icao => {
+        if (adCount > 80) return;
+        const p = ptMap[icao];
+        if (!p || p.lat < s || p.lat > n || p.lon < w || p.lon > e) return;
+        const am = L.circleMarker([p.lat, p.lon], {
+          radius: 4.5, color: '#0369a1', weight: 2, fillColor: '#ffffff', fillOpacity: 1
+        }).addTo(targetGroup);
+        am.bindTooltip(icao, { permanent: z >= 8, direction: 'bottom', offset: [0, 4], className: 'map-ifr-ad-tip' });
+        am.bindPopup(`
+          <div style="font-size:12px;line-height:1.35;">
+            <strong>${icao}</strong> — ${p.desc || 'Aérodrome IFR'}<br>
+            ${p.alt != null ? `Alt : <b>${p.alt} ft</b> • ` : ''}Procédures IFR : <b>${ifrAds[icao].length}</b>
+            <div style="display:flex;gap:4px;margin-top:5px;">
+              <button type="button" class="btn btn-sm btn-primary" style="min-height:26px;font-size:11px;" data-action="map-add-pt" data-stage="etape1" data-code="${icao}">+ Ét.1</button>
+              <button type="button" class="btn btn-sm btn-success" style="min-height:26px;font-size:11px;" data-action="map-add-pt" data-stage="etape2" data-code="${icao}">+ Ét.2</button>
+            </div>
+          </div>
+        `);
+        adCount++;
+      });
     }
   }
 
@@ -432,7 +497,7 @@
   }
 
   // =========================================================================
-  // 1. MINI-MAP WIDGET (reflects active basemap + VFR/IFR overlays!)
+  // 1. MINI-MAP WIDGET
   // =========================================================================
   function mountMiniMap(containerId, navComputed, stageNum, dbPoints) {
     const el = document.getElementById(containerId);
@@ -443,6 +508,8 @@
       miniMap = null;
     }
 
+    el.classList.toggle('map-routier-sea', isRoutierMode(mapUi.basemap));
+
     miniMap = L.map(el, {
       zoomControl: false, attributionControl: false, dragging: false,
       scrollWheelZoom: false, doubleClickZoom: false, touchZoom: false, boxZoom: false, keyboard: false
@@ -451,7 +518,7 @@
     addOfflineVectorBase(miniMap);
     const tile = createTileLayer(mapUi.basemap);
     if (tile) tile.addTo(miniMap);
-    if (mapUi.showVfrZones && mapUi.basemap !== 'ofm') {
+    if (mapUi.showVfrZones && mapUi.basemap !== 'ofm' && mapUi.basemap !== 'aero1m') {
       const vo = createVfrAeroOverlay();
       if (vo) vo.addTo(miniMap);
     }
@@ -469,13 +536,11 @@
     else if (b.length === 1) miniMap.setView(b[0], 8);
     else miniMap.setView([46.2, 2.5], 5);
 
-    if (mapUi.showIfrRoutes) {
-      drawIfrAirwaysOverlay(miniMap, ifrGrp, dbPoints || global.APP_POINTS || [], false);
-    }
+    drawIfrAirwaysOverlay(miniMap, ifrGrp, dbPoints || global.APP_POINTS || [], false, mapUi.basemap);
   }
 
   // =========================================================================
-  // 2. FULL-SCREEN EXPANDABLE MAP MODAL
+  // 2. FULL-SCREEN EXPANDABLE AERONAUTICAL MAP MODAL
   // =========================================================================
   function drawNearbyPoints(dbPoints) {
     if (!fullMap || !fullNearbyGroup) return;
@@ -513,17 +578,20 @@
     }
   }
 
-  function applyFullBasemap() {
+  function applyFullBasemap(dbPoints) {
     if (!fullMap) return;
+    const canvas = document.getElementById('map-fs-canvas');
+    if (canvas) canvas.classList.toggle('map-routier-sea', isRoutierMode(mapUi.basemap));
+
     if (fullTileLayer) {
       fullMap.removeLayer(fullTileLayer);
       fullTileLayer = null;
     }
-    if (mapUi.basemap !== 'offline') {
-      fullTileLayer = createTileLayer(mapUi.basemap);
-      if (fullTileLayer) fullTileLayer.addTo(fullMap);
-    }
+    fullTileLayer = createTileLayer(mapUi.basemap);
+    if (fullTileLayer) fullTileLayer.addTo(fullMap);
+
     applyVfrOverlay();
+    if (dbPoints) drawIfrAirwaysOverlay(fullMap, fullIfrGroup, dbPoints, true, mapUi.basemap);
   }
 
   function applyVfrOverlay() {
@@ -532,7 +600,7 @@
       fullMap.removeLayer(fullVfrOverlay);
       fullVfrOverlay = null;
     }
-    if (mapUi.showVfrZones && mapUi.basemap !== 'ofm') {
+    if (mapUi.showVfrZones && mapUi.basemap !== 'ofm' && mapUi.basemap !== 'aero1m') {
       fullVfrOverlay = createVfrAeroOverlay();
       if (fullVfrOverlay) fullVfrOverlay.addTo(fullMap);
     }
@@ -561,13 +629,29 @@
       else if (allBounds.length === 1) fullMap.setView(allBounds[0], 8);
       else fullMap.setView([46.2, 2.5], 6);
     }
-    drawIfrAirwaysOverlay(fullMap, fullIfrGroup, dbPoints, true);
+    drawIfrAirwaysOverlay(fullMap, fullIfrGroup, dbPoints, true, mapUi.basemap);
     drawNearbyPoints(dbPoints);
+  }
+
+  function getSiaEnr6Urls() {
+    const awyMeta = global.APP_AIRWAYS && global.APP_AIRWAYS.meta;
+    const iso = (awyMeta && awyMeta.validFrom) || '2026-11-26';
+    const d = new Date(iso + 'T00:00:00Z');
+    const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+    const dd = String(d.getUTCDate()).padStart(2, '0');
+    const mmm = months[d.getUTCMonth()];
+    const yyyy = d.getUTCFullYear();
+    const base = `https://www.sia.aviation-civile.gouv.fr/media/dvd/eAIP_${dd}_${mmm}_${yyyy}/FRANCE/AIRAC-${iso}/html/eAIP/Documents_AIP/MIA/ENR/`;
+    return {
+      low: base + 'ENR-6.1/ENR%206.1%20-%20CARTE%20CROISIERE%20ESPACE%20INFERIEUR.pdf',
+      high: base + 'ENR-6.2/ENR%206.2%20-%20CARTE%20CROISIERE%20ESPACE%20SUPERIEUR.pdf'
+    };
   }
 
   function openFullMap(navComputed, dbPoints, focusStage = 1) {
     mapUi.isOpen = true;
     mapUi.focusStage = focusStage;
+    const enr6 = getSiaEnr6Urls();
 
     let overlay = document.getElementById('map-fullscreen-overlay');
     if (!overlay) {
@@ -580,20 +664,20 @@
     overlay.innerHTML = `
       <div class="map-fs-bar">
         <div class="flex-row" style="gap:6px;">
-          <strong style="font-size:13.5px;color:#fff;white-space:nowrap;">🗺 Fond :</strong>
-          <select id="map-basemap-select" class="map-fs-select" aria-label="Choisir le fond de carte">
+          <strong style="font-size:13px;color:#fff;white-space:nowrap;">🗺 Carte :</strong>
+          <select id="map-basemap-select" class="map-fs-select" aria-label="Choisir la carte aéronautique">
             ${BASEMAPS.map(b => `<option value="${b.id}" ${mapUi.basemap === b.id ? 'selected' : ''}>${b.label}</option>`).join('')}
           </select>
           <div class="regime-toggle map-quick-chips">
-            <button type="button" class="${mapUi.basemap === 'oaci' ? 'active' : ''}" data-map-layer="oaci" title="OACI-VFR 1:500 000">1/500k</button>
-            <button type="button" class="${mapUi.basemap === 'ign1m' ? 'active' : ''}" data-map-layer="ign1m" title="IGN 1:1 000 000">1/1M</button>
-            <button type="button" class="${mapUi.basemap === 'routier' ? 'active' : ''}" data-map-layer="routier" title="Carte Routière IGN">Routier</button>
-            <button type="button" class="${mapUi.basemap === 'ofm' ? 'active' : ''}" data-map-layer="ofm" title="OpenFlightMaps Europe VFR">OFM</button>
+            <button type="button" class="${mapUi.basemap === 'oaci' ? 'active' : ''}" data-map-layer="oaci" title="OACI-VFR 1:500 000">OACI 1/500k</button>
+            <button type="button" class="${mapUi.basemap === 'aero1m' ? 'active' : ''}" data-map-layer="aero1m" title="Vue 1:1 000 000 VFR + Airways IFR">1/1M Aéro</button>
+            <button type="button" class="${mapUi.basemap === 'ifr_low' ? 'active' : ''}" data-map-layer="ifr_low" title="Routier IFR Inférieur ≤FL195 (100% hors-ligne)">Routier Inf.</button>
+            <button type="button" class="${mapUi.basemap === 'ifr_high' ? 'active' : ''}" data-map-layer="ifr_high" title="Routier IFR Supérieur >FL195 (100% hors-ligne)">Routier Sup.</button>
           </div>
         </div>
         <div class="flex-row" style="gap:5px;">
-          <button type="button" class="tb-btn ${mapUi.showIfrRoutes ? 'map-toggle-on' : ''}" data-map-toggle="showIfrRoutes" style="border-color:#38bdf8;" title="Afficher les 289 Routes IFR / Airways SIA (100 % hors-ligne)">✈ Routes IFR</button>
-          <button type="button" class="tb-btn ${mapUi.showVfrZones ? 'map-toggle-on' : ''}" data-map-toggle="showVfrZones" style="border-color:#fbbf24;" title="Superposer les espaces &amp; routes VFR (OFM Aero) sur le fond choisi">🌐 Zones VFR</button>
+          <button type="button" class="tb-btn ${mapUi.showIfrRoutes ? 'map-toggle-on' : ''}" data-map-toggle="showIfrRoutes" style="border-color:#38bdf8;" title="Superposer les 289 Airways IFR SIA sur la carte choisie">✈ Airways</button>
+          <button type="button" class="tb-btn ${mapUi.showVfrZones ? 'map-toggle-on' : ''}" data-map-toggle="showVfrZones" style="border-color:#fbbf24;" title="Superposer les espaces VFR (CTR/TMA/Zones) sur le Routier / Relief">🌐 Zones VFR</button>
           <button type="button" class="tb-btn ${mapUi.showE1 ? 'map-toggle-on' : ''}" data-map-toggle="showE1" style="border-color:#60a5fa;">━ Ét.1</button>
           <button type="button" class="tb-btn ${mapUi.showE2 ? 'map-toggle-on' : ''}" data-map-toggle="showE2" style="border-color:#4ade80;">━ Ét.2</button>
           <button type="button" class="tb-btn ${mapUi.showProcs ? 'map-toggle-on' : ''}" data-map-toggle="showProcs" style="border-color:#e879f9;">┄ Proc.</button>
@@ -613,7 +697,10 @@
         <span><i style="background:#0891b2;border-style:dashed;"></i> STAR</span>
         <span><i style="background:#db2777;"></i> Percée</span>
         <span><i style="background:#0369a1;"></i> Airways IFR</span>
-        <span style="margin-left:auto;opacity:.8;">IGN · SIA ENR 3.2 · OFM • Hors-ligne intégré</span>
+        <span style="margin-left:auto;display:flex;gap:8px;align-items:center;">
+          <a href="${enr6.low}" target="_blank" rel="noopener" style="color:#93c5fd;text-decoration:none;font-weight:700;">📄 PDF SIA ENR 6.1 Inf.</a>
+          <a href="${enr6.high}" target="_blank" rel="noopener" style="color:#c4b5fd;text-decoration:none;font-weight:700;">📄 ENR 6.2 Sup.</a>
+        </span>
       </div>
     `;
 
@@ -625,16 +712,16 @@
     }
 
     const canvas = document.getElementById('map-fs-canvas');
-    fullMap = L.map(canvas, { zoomControl: true });
+    fullMap = L.map(canvas, { zoomControl: true, center: [46.2, 2.5], zoom: 6 });
     fullOfflineGroup = addOfflineVectorBase(fullMap);
-    applyFullBasemap();
     fullIfrGroup = L.layerGroup().addTo(fullMap);
     fullRouteGroup = L.layerGroup().addTo(fullMap);
     fullNearbyGroup = L.layerGroup().addTo(fullMap);
+    applyFullBasemap(dbPoints);
 
     refreshFullRoutes(navComputed, dbPoints, true);
     fullMap.on('moveend zoomend', () => {
-      drawIfrAirwaysOverlay(fullMap, fullIfrGroup, dbPoints, true);
+      drawIfrAirwaysOverlay(fullMap, fullIfrGroup, dbPoints, true, mapUi.basemap);
       drawNearbyPoints(dbPoints);
     });
 
@@ -644,7 +731,7 @@
       const sel = document.getElementById('map-basemap-select');
       if (sel) sel.value = mapUi.basemap;
       overlay.querySelectorAll('[data-map-layer]').forEach(b => b.classList.toggle('active', b.dataset.mapLayer === mapUi.basemap));
-      applyFullBasemap();
+      applyFullBasemap(dbPoints);
     };
 
     const bmSelect = document.getElementById('map-basemap-select');

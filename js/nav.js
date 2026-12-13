@@ -507,7 +507,7 @@
 
     const lines = [
       '<?xml version="1.0" encoding="UTF-8"?>',
-      '<gpx version="1.1" creator="Log+Perfos FNC-CGR iPad App" xmlns="http://www.topografix.com/GPX/1/1">',
+      '<gpx version="1.1" creator="Log+Perfos FENNEC iPad App" xmlns="http://www.topografix.com/GPX/1/1">',
       `  <rte><name>${(routeName || 'Navigation').replace(/[<>&]/g, '')}</name>`
     ];
     valid.forEach(p => {

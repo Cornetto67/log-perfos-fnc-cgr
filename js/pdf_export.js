@@ -166,7 +166,7 @@
     if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
       await navigator.share({
         title: filename.replace(/\.pdf$/i, ''),
-        text: 'Dossier de vol Log + Perfos FNC-CGR (PDF A4 Paysage)',
+        text: 'Dossier de vol Log + Perfos FENNEC (PDF A4 Paysage)',
         files: [file]
       });
       return true;

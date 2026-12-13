@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Log + Perfos FNC-CGR — Modernized Aviation Kneeboard UI for iPad mini
+   Log + Perfos FENNEC — Modernized Aviation Kneeboard UI for iPad mini
    Preserves authentic French flight-folder visual grammar (cream inputs,
    mint Fennec headers, slate nav tables, blue Morse/navaids, red alerts)
    with 44px+ touch targets, Portrait (744px) & Landscape (1133px) layouts,
@@ -29,10 +29,6 @@
   --fennec-header: #d9f2e1;     /* Authentic mint-green Fennec section bar */
   --fennec-border: #86c99e;
   --fennec-text: #14532d;
-
-  --cougar-header: #dbeafe;
-  --cougar-border: #93c5fd;
-  --cougar-text: #1e3a8a;
 
   --navaid: #1d4ed8;            /* Blue navaids & Morse */
   --ok-bg: #dcfce7;
@@ -73,10 +69,6 @@ html.night-mode, body.night-mode {
   --fennec-header: #102a1d;
   --fennec-border: #256142;
   --fennec-text: #86efac;
-
-  --cougar-header: #14243d;
-  --cougar-border: #2b4c7e;
-  --cougar-text: #93c5fd;
 
   --navaid: #60a5fa;
   --ok-bg: #0f2e1d;
@@ -531,12 +523,6 @@ body.night-mode .disclaimer-banner {
   color: var(--fennec-text);
 }
 
-.card-header.cougar-hdr {
-  background: var(--cougar-header);
-  border-bottom-color: var(--cougar-border);
-  color: var(--cougar-text);
-}
-
 .card-header.navy-hdr {
   background: var(--navy-light);
   color: #f8fafc;
@@ -873,7 +859,7 @@ body.night-mode .avi-table tr.total-row {
 body.night-mode .cl-box h4 { color: #93c5fd; }
 .cl-box ul { margin: 0; padding-left: 16px; }
 
-/* ---------- Performance Tables (Fennec & Cougar) ---------- */
+/* ---------- Performance Tables (AS-555 Fennec) ---------- */
 .perfo-table th.col-dep { background: #e0f2fe; color: #0c4a6e; }
 .perfo-table th.col-arr { background: #dcfce7; color: #14532d; }
 .perfo-table th.col-deg { background: #fef3c7; color: #78350f; }
@@ -890,17 +876,8 @@ body.night-mode .perfo-table th.col-deg { background: #332208; color: #fcd34d; }
   letter-spacing: 0.4px;
   padding: 6px 8px;
 }
-.cougar-section-row td {
-  background: var(--cougar-header);
-  color: var(--cougar-text);
-  font-weight: 800;
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
-  padding: 6px 8px;
-}
 
-/* ---------- Balanced 2-Column Perfo Dashboard (Fennec & Cougar) ---------- */
+/* ---------- Balanced 2-Column Perfo Dashboard (AS-555 Fennec) ---------- */
 .perfo-dashboard {
   display: grid;
   grid-template-columns: minmax(0, 45%) minmax(0, 55%);
@@ -944,16 +921,6 @@ body.night-mode .perfo-table th.col-deg { background: #332208; color: #fcd34d; }
 .perfo-tbl-fixed tbody tr.perfo-section-row td {
   background: var(--fennec-header);
   color: var(--fennec-text);
-  font-weight: 800;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
-  padding: 5px 7px;
-}
-
-.perfo-tbl-fixed tbody tr.cougar-section-row td {
-  background: var(--cougar-header);
-  color: var(--cougar-text);
   font-weight: 800;
   font-size: 11px;
   text-transform: uppercase;
@@ -1119,23 +1086,6 @@ body.night-mode .perfo-tbl-fixed tbody tr.perfo-bilan-hl td {
   height: auto;
   color: var(--text);
 }
-
-/* ---------- Centrage Cougar Cabin Colors (Authentic Workbook Scheme) ---------- */
-.cgr-mve { background: #ede9fe; }
-.cgr-crew { background: #e2e8f0; }
-.cgr-pax { background: #ffedd5; }
-.cgr-bench { background: #fef9c3; }
-.cgr-fuel { background: #fce7f3; }
-.cgr-fret { background: #e0f2fe; }
-.cgr-total { background: #bbf7d0; font-weight: 800; }
-
-body.night-mode .cgr-mve { background: #2e1065; }
-body.night-mode .cgr-crew { background: #1e293b; }
-body.night-mode .cgr-pax { background: #431407; }
-body.night-mode .cgr-bench { background: #422006; }
-body.night-mode .cgr-fuel { background: #500724; }
-body.night-mode .cgr-fret { background: #0c4a6e; }
-body.night-mode .cgr-total { background: #14532d; }
 
 /* ---------- FPL CERFA 14806*01 Official Form Styling ---------- */
 .fpl-sheet {

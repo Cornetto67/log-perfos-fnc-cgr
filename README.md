@@ -1,8 +1,8 @@
-# Log + Perfos FNC-CGR — Application EFB iPad mini (PWA Hors-ligne)
+# Log + Perfos FENNEC — Application EFB iPad mini (PWA Hors-ligne)
 
-Application web autonome inspirée fidèlement du classeur **Log+Perfos FNC-CGR v1.4.xlsm** :
+Application web autonome dédiée à l'**AS-555 Fennec** :
 - **Logs de navigation Étape 1 & Étape 2** + **Journal de Navigation** (imprimables **A4 Paysage**, liens inter-feuilles exacts).
-- **Performances & Centrage AS-555 Fennec** (21 courbes constructeur, Enveloppe CG & Domaine H/V SVG) et **AS-532 Cougar** (+ Centrage cabine).
+- **Performances & Centrage AS-555 Fennec** (21 courbes constructeur, Enveloppe CG & Domaine H/V SVG).
 - **Cartons IFR 1/2, VFR 1/2, Perfo CIEH 1/2, Vol Form 1/2, FPL CERFA 14806*01, Log vierge**, et impression multi-feuilles.
 - **Carte France, Corse & Pays Frontaliers** (miniature dans les Logs + plein écran tactile avec **IGN OACI-VFR 1:500 000**, Relief, Plan OSM et mode Hors-ligne).
 - **Base aéronautique 2 couches** (**7 329+ points** France, Corse, BE/LU/DE/CH/IT/ES/AD/MC/GB, modèle magnétique **WMM2025**) :

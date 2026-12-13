@@ -1,6 +1,6 @@
 /* ==========================================================================
    views_core.js — Rendu des onglets Log (Etape 1/2 + Journal de Nav)
-   et Performances (AS-555 Fennec & AS-532 Cougar)
+   et Performances (AS-555 Fennec)
    ========================================================================== */
 
 (function (global) {
@@ -403,7 +403,7 @@
               </tr>
               <tr>
                 <td class="b-lbl">1- forfait M/R-roulage</td>
-                <td class="b-hint">Fennec 5% - Puma 100L - Cougar 80kg</td>
+                <td class="b-hint">Fennec 5% (40 L)</td>
                 <td class="b-val cream-cell">
                   <input type="number" inputmode="decimal" step="0.5" class="log-inp num" style="text-align:right;" data-bind="${key}.forfaitMr" value="${st.forfaitMr != null ? st.forfaitMr : fmt(fl.f1_forfait, 0)}">
                 </td>
@@ -528,7 +528,7 @@
         </div>
       </div>
 
-      <div class="sheet-footer-note">Log+Perfos FNC-CGR v1.4 — Format imprimable A4 Paysage</div>
+      <div class="sheet-footer-note">Log+Perfos FENNEC v1.4 — Format imprimable A4 Paysage</div>
 
       <!-- Screen-Only Bottom Row: Interactive Mini-Map (Click -> Full Screen!) + Calculation Params -->
       <div class="log-bottom-row no-print">
@@ -628,31 +628,26 @@
   }
 
   // =========================================================================
-  // 2. PERFORMANCES (AS-555 FENNEC & AS-532 COUGAR — ETAPE 1 / ETAPE 2)
+  // 2. PERFORMANCES (AS-555 FENNEC — ETAPE 1 / ETAPE 2)
   // =========================================================================
-  function renderPerfoView(stageNum, state, navComputed, fennecRes, cougarRes, fleet, ui) {
-    const isCougar = ui.perfoMachine === 'cougar';
-
-    const switcher = `
+  function renderPerfoView(stageNum, state, navComputed, fennecRes, fleet) {
+    const headerBar = `
       <div class="disclaimer-banner">
         ⚠ Ce fichier ne peut être considéré exempt de dysfonctionnements, il n'exonère pas l'utilisateur de l'exploitation des courbes constructeur. L'utilisateur est seul responsable de la préparation de son vol.
       </div>
       <div class="flex-between mb-8 no-print">
-        <div class="subtabs" style="margin:0;">
-          <button type="button" class="subtab ${!isCougar ? 'active' : ''}" data-action="set-perfo-machine" data-val="fennec">🚁 AS-555 Fennec — Étape ${stageNum}</button>
-          <button type="button" class="subtab ${isCougar ? 'active' : ''}" data-action="set-perfo-machine" data-val="cougar">🚁 AS-532 Cougar — Étape ${stageNum}</button>
+        <div style="font-size:14px;font-weight:800;color:var(--navy);">
+          🚁 AS-555 Fennec — Performances Étape ${stageNum}
         </div>
         <div class="flex-row">
           <button type="button" class="btn btn-sm" data-action="goto-tab" data-tab="carton_ifr_${stageNum}">📄 Carton IFR ${stageNum}</button>
           <button type="button" class="btn btn-sm" data-action="goto-tab" data-tab="perfo_cieh_${stageNum}">📋 CIEH ${stageNum}</button>
-          <button type="button" class="btn btn-sm" data-action="open-print-modal">🖨 Imprimer</button>
+          <button type="button" class="btn btn-sm" data-action="open-print-modal">📄 PDF / Impr.</button>
         </div>
       </div>
     `;
 
-    return switcher + (isCougar
-      ? renderCougarPerfo(stageNum, state, cougarRes)
-      : renderFennecPerfo(stageNum, state, fennecRes, fleet));
+    return headerBar + renderFennecPerfo(stageNum, state, fennecRes, fleet);
   }
 
   function pctGrad(vz, viKt) {
@@ -905,154 +900,6 @@
             <div class="card-header fennec-hdr" style="padding:6px 10px;font-size:12.5px;"><span>⚠ Domaine Hauteur-Vitesse (Départ : ${esc(lbls[0])})</span></div>
             <div class="svg-wrap">${global.FennecEngine.renderDHVSvg(cols[0].dhv, lbls[0])}</div>
           </div>
-        </div>
-      </div>
-    `;
-  }
-
-  function renderCougarPerfo(stageNum, state, res) {
-    const key = stageNum === 1 ? 'cougar1' : 'cougar2';
-    const st = state[key];
-    const cols = res.cols;
-    const lbls = cols.map((c, i) => (i === 2 && c.label === 'Dégagement') ? '—' : c.label);
-
-    const optCheck = (optKey, label) => `
-      <label class="opt-check ${st.opts[optKey] ? 'checked' : ''}">
-        <input type="checkbox" data-bind="${key}.opts.${optKey}" ${st.opts[optKey] ? 'checked' : ''}>
-        <span>${label}</span>
-      </label>`;
-
-    const colgroupHtml = `
-      <colgroup>
-        <col style="width:37%;">
-        <col style="width:21%;">
-        <col style="width:21%;">
-        <col style="width:21%;">
-      </colgroup>`;
-
-    const bilanColgroup = `
-      <colgroup>
-        <col style="width:34%;">
-        <col style="width:22%;">
-        <col style="width:22%;">
-        <col style="width:22%;">
-      </colgroup>`;
-
-    const row3 = (label, fn, cls = '') => `
-      <tr class="${cls}">
-        <td class="perfo-lbl">${label}</td>
-        ${cols.map((c, i) => `<td>${fn(c, i)}</td>`).join('')}
-      </tr>`;
-
-    return `
-      <div class="perfo-dashboard">
-        <!-- LEFT COLUMN: INPUTS & OPTIONS -->
-        <div>
-          <div class="card">
-            <div class="card-header cougar-hdr" style="padding:6px 10px;font-size:13px;">
-              <span>🚁 AS-532 COUGAR — SAISIE (ÉTAPE ${stageNum})</span>
-              <button type="button" class="btn btn-sm btn-primary no-print" style="min-height:28px;" data-action="goto-tab" data-tab="centrage_cougar">⚖ Centrage</button>
-            </div>
-            <table class="perfo-tbl-fixed perfo-table">
-              ${colgroupHtml}
-              <thead>
-                <tr>
-                  <th style="text-align:left;">Paramètre</th>
-                  <th class="col-dep">Dép.<br>${esc(lbls[0])}</th>
-                  <th class="col-arr">Arr.<br>${esc(lbls[1])}</th>
-                  <th class="col-deg">Dég.<br>${esc(lbls[2])}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td class="perfo-lbl">Altitude (ft)</td>
-                  ${[0, 1, 2].map(i => `<td><input type="number" inputmode="numeric" class="perfo-inp" data-bind="${key}.cols.${i}.alt" value="${st.cols[i].alt}"></td>`).join('')}
-                </tr>
-                <tr>
-                  <td class="perfo-lbl">QNH (hPa)</td>
-                  ${[0, 1, 2].map(i => `<td><input type="number" inputmode="numeric" class="perfo-inp" data-bind="${key}.cols.${i}.qnh" value="${st.cols[i].qnh}"></td>`).join('')}
-                </tr>
-                <tr>
-                  <td class="perfo-lbl">T° ext (°C) / Vent</td>
-                  ${[0, 1, 2].map(i => `<td><div class="perfo-pair-inp">
-                    <input type="number" inputmode="decimal" class="perfo-inp" data-bind="${key}.cols.${i}.temp" value="${st.cols[i].temp}">
-                    <input type="number" inputmode="numeric" class="perfo-inp" data-bind="${key}.cols.${i}.wind" value="${st.cols[i].wind}">
-                  </div></td>`).join('')}
-                </tr>
-                <tr>
-                  <td class="perfo-lbl">Hélico + opt. (kg)</td>
-                  ${[0, 1, 2].map(i => `<td><input type="number" inputmode="numeric" class="perfo-inp" data-bind="${key}.cols.${i}.helico" value="${st.cols[i].helico}"></td>`).join('')}
-                </tr>
-                <tr>
-                  <td class="perfo-lbl">Équip. / Payload</td>
-                  ${[0, 1, 2].map(i => `<td><div class="perfo-pair-inp">
-                    <input type="number" inputmode="numeric" class="perfo-inp" data-bind="${key}.cols.${i}.crew" value="${st.cols[i].crew}">
-                    <input type="number" inputmode="numeric" class="perfo-inp" data-bind="${key}.cols.${i}.payload" value="${st.cols[i].payload}">
-                  </div></td>`).join('')}
-                </tr>
-                <tr>
-                  <td class="perfo-lbl">Fuel kg (vide=Log)</td>
-                  ${[0, 1, 2].map(i => `<td><input type="number" inputmode="numeric" class="perfo-inp" placeholder="${cols[i].fuelKg}" data-bind="${key}.cols.${i}.fuelManual" value="${st.cols[i].fuelManual != null ? st.cols[i].fuelManual : ''}"></td>`).join('')}
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          <div class="card">
-            <div class="card-header" style="padding:6px 10px;font-size:12.5px;"><span>⚙ Optionnels &amp; Équipements Cougar</span></div>
-            <div class="card-body" style="padding:8px;">
-              <div class="opt-grid-compact">
-                ${optCheck('eap', 'EAP (-2% statio)')}
-                ${optCheck('ddj', 'DDJ (+2°C / -50)')}
-                ${optCheck('flotta', 'FLOTTA (-75/-50)')}
-                ${optCheck('treuil', 'TREUIL (+43 kg)')}
-                ${optCheck('sling', 'SLING (+21 kg)')}
-                ${optCheck('skis', 'SKIS (+153 kg)')}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- RIGHT COLUMN: BILAN PERFORMANCES COUGAR -->
-        <div class="card">
-          <div class="card-header cougar-hdr" style="padding:6px 10px;font-size:13px;"><span>📊 Bilan Performances AS-532 Cougar</span></div>
-          <table class="perfo-tbl-fixed perfo-table">
-            ${bilanColgroup}
-            <thead>
-              <tr>
-                <th style="text-align:left;">Performance</th>
-                <th class="col-dep">Départ (${esc(lbls[0])})</th>
-                <th class="col-arr">Arrivée (${esc(lbls[1])})</th>
-                <th class="col-deg">Dég. (${esc(lbls[2])})</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${row3('Masse Totale (kg)', c => `<div class="bilan-cell"><span class="${c.massOk ? '' : 'text-danger'}">${c.totalMass} kg</span><span class="bilan-tag ${c.massOk ? 'ok' : 'danger'}">${c.massOk ? 'OK' : 'MAX!'}</span></div>`, 'perfo-bilan-hl')}
-              ${row3('Zp / ISA / Zd', c => `<div class="bilan-cell single">${c.zp} / ${c.isa >= 0 ? '+' : ''}${c.isa}° / ${c.zd}</div>`)}
-              ${row3('M. corrigée / DHV', c => `<div class="bilan-cell"><span>${c.masseCorr} kg</span><span class="bilan-tag">${c.dhv} ft</span></div>`)}
-
-              <tr class="cougar-section-row"><td colspan="4">Vol Stationnaire — Masses Max (Bi / Mono &amp; délai)</td></tr>
-              ${row3('10 ft Bi / Mono', c => `<div class="bilan-cell"><span>${c.m10Bi} / ${c.m10Mono}</span>${tagFuel(c.t10Mono)}</div>`)}
-              ${row3('15 ft Bi / Mono', c => `<div class="bilan-cell"><span>${c.m15Bi} / ${c.m15Mono}</span>${tagFuel(c.t15Mono)}</div>`)}
-              ${row3('HES Bi / Mono', c => `<div class="bilan-cell"><span>${c.mHesBi} / ${c.mHesMono}</span>${tagFuel(c.tHesMono)}</div>`, 'perfo-bilan-hl')}
-
-              <tr class="cougar-section-row"><td colspan="4">Décollage / Atterrissage</td></tr>
-              ${row3('DAA (d) / DF35 (D1)', c => `<div class="bilan-cell single">${c.daa} m / ${c.df35} m</div>`)}
-              ${row3('Vi desc. / Temps', c => `<div class="bilan-cell single">${c.viDesc} kt • ${c.tempsDesc} s</div>`)}
-
-              <tr class="cougar-section-row"><td colspan="4">Montée Vz (ft/min) &amp; Plafonds (ft)</td></tr>
-              ${row3('Vz 45 kt Bi / Mono', c => `<div class="bilan-cell single">${c.vz45Bi} / ${c.vz45Mono}</div>`)}
-              ${row3('Vz Vy Bi / Mono', c => `<div class="bilan-cell single">${c.vzVyBi} / ${c.vzVyMono}</div>`, 'perfo-bilan-hl')}
-              ${row3('Plaf. PMC Vz=0 (Bi/Mo)', c => `<div class="bilan-cell single">${c.plafPmcBi0} / ${c.plafPmcMono0}</div>`)}
-              ${row3('Plaf. PMC Vz=150', c => `<div class="bilan-cell single">${c.plafPmcBi150} / ${c.plafPmcMono150}</div>`)}
-              ${row3('Plaf. PIU Mono (0/150)', c => `<div class="bilan-cell single">${c.plafPiuMono0} / ${c.plafPiuMono150}</div>`, 'perfo-bilan-hl')}
-              ${row3('Dist. récup. palier', c => `<div class="bilan-cell single">${c.distRecup} m</div>`)}
-
-              <tr class="cougar-section-row"><td colspan="4">VNE &amp; Autonomie</td></tr>
-              ${row3('VNE CAS / IAS', c => `<div class="bilan-cell single">${c.vneCas} / ${c.vneIas} kt</div>`)}
-              ${row3('Auton. 14/15.5/16/16.5°', c => `<div class="bilan-cell single" style="font-size:11px;">${c.auto14} · ${c.auto155} · ${c.auto16} · ${c.auto165}</div>`)}
-            </tbody>
-          </table>
         </div>
       </div>
     `;

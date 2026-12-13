@@ -3,7 +3,7 @@
    Met en cache l'application complète + tuiles de cartes consultées en Wi-Fi
    ========================================================================== */
 
-const APP_CACHE = 'log-perfos-app-v11';
+const APP_CACHE = 'log-perfos-app-v12';
 const TILE_CACHE = 'log-perfos-tiles-v1';
 
 const APP_ASSETS = [
@@ -27,7 +27,6 @@ const APP_ASSETS = [
   './js/pdf_export.js',
   './js/nav.js',
   './js/fennec.js',
-  './js/cougar.js',
   './js/map.js',
   './js/views_core.js',
   './js/views_extra.js',

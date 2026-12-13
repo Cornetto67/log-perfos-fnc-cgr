@@ -1,14 +1,26 @@
 /* ==========================================================================
-   app.js — Contrôleur principal Log + Perfos FNC-CGR (iPad mini)
+   app.js — Contrôleur principal Log + Perfos FENNEC (iPad mini)
    Liens inter-feuilles 100% fidèles au classeur Excel, cascades automatiques,
-   autocomplétion 6062 points, GPX, dialogue d'impression multi-feuilles
+   autocomplétion 7 327+ points, GPX, export PDF & impression multi-feuilles
    ========================================================================== */
 
 (function (global) {
   'use strict';
 
-  const STORAGE_KEY = 'log_perfos_fnc_cgr_v2_state';
-  const STORAGE_DB_KEY = 'log_perfos_fnc_cgr_v1_db';
+  const STORAGE_KEY = 'log_perfos_fennec_v2_state';
+  const STORAGE_DB_KEY = 'log_perfos_fennec_v1_db';
+
+  function findLegacyStorage(suffix) {
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith('log_perfos_') && k.endsWith(suffix)) {
+          return localStorage.getItem(k);
+        }
+      }
+    } catch (e) { /* ignore */ }
+    return null;
+  }
 
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
 
@@ -36,7 +48,6 @@
     if (s.etape2.depProc == null) s.etape2.depProc = '';
     if (s.etape2.starProc == null) s.etape2.starProc = '';
     if (s.etape2.iapProc == null) s.etape2.iapProc = '';
-    s.cougarCentrage = clone(global.CougarEngine.COUGAR_DEFAULT_CENTRAGE);
     s.fpl = defaultFpl();
     s.jdn = { etape1: {}, etape2: {} };
     s.cartonIfr1 = {
@@ -60,11 +71,16 @@
 
   function loadState() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(STORAGE_KEY) || findLegacyStorage('_v2_state');
       if (raw) {
         const parsed = JSON.parse(raw);
         const def = createInitialState();
         const merged = Object.assign(def, parsed);
+        if (!merged.aircraftType || !merged.aircraftType.toUpperCase().includes('FENNEC')) {
+          merged.aircraftType = 'FENNEC (%)';
+          merged.fuelUnit = '%';
+          merged.consoCruise = 26;
+        }
         if (!merged.etape1.regime) merged.etape1.regime = merged.regime || 'IFR';
         if (!merged.etape2.regime) merged.etape2.regime = merged.regime || 'IFR';
         ['cartonIfr1', 'cartonIfr2'].forEach(ck => {
@@ -96,12 +112,15 @@
       fleet: clone(global.APP_FENNEC_FLEET || [])
     };
     try {
-      const raw = localStorage.getItem(STORAGE_DB_KEY);
+      const raw = localStorage.getItem(STORAGE_DB_KEY) || findLegacyStorage('_v1_db');
       if (raw) {
         const saved = JSON.parse(raw);
         if (Array.isArray(saved.localLayer)) db.localLayer = saved.localLayer;
         if (Array.isArray(saved.routes)) db.routes = saved.routes;
-        if (Array.isArray(saved.aircraft) && saved.aircraft.length) db.aircraft = saved.aircraft;
+        if (Array.isArray(saved.aircraft) && saved.aircraft.length) {
+          const fennecOnly = saved.aircraft.filter(a => a && a.name && a.name.toUpperCase().includes('FENNEC'));
+          if (fennecOnly.length) db.aircraft = fennecOnly;
+        }
         if (Array.isArray(saved.fleet) && saved.fleet.length) db.fleet = saved.fleet;
         db.points = global.AiracEngine.mergeLayers(db.airacLayer, db.localLayer);
       }
@@ -154,7 +173,6 @@
 
   const ui = {
     tab: 'etape1',
-    perfoMachine: state.aircraftType.toUpperCase().includes('COUGAR') ? 'cougar' : 'fennec',
     ciehCol: 0,
     showJdn: false,
     nightMode: localStorage.getItem('log_perfos_night') === '1',
@@ -235,34 +253,32 @@
   function autoSyncAltitudesFromNav(forceAll = false) {
     const nav = global.NavEngine.computeNavigation(state, db.aircraft, ptsIndex);
     const pairs = [
-      { key: 'e1', codes: [nav.etape1.dep, nav.etape1.arr, nav.etape1.dgmtCode], fSt: state.fennec1, cSt: state.cougar1 },
-      { key: 'e2', codes: [nav.etape2.dep, nav.etape2.arr, nav.etape2.dgmtCode], fSt: state.fennec2, cSt: state.cougar2 }
+      { key: 'e1', codes: [nav.etape1.dep, nav.etape1.arr, nav.etape1.dgmtCode], fSt: state.fennec1 },
+      { key: 'e2', codes: [nav.etape2.dep, nav.etape2.arr, nav.etape2.dgmtCode], fSt: state.fennec2 }
     ];
-    pairs.forEach(({ key, codes, fSt, cSt }) => {
+    pairs.forEach(({ key, codes, fSt }) => {
       codes.forEach((code, idx) => {
         const up = (code || '').toUpperCase();
         if (forceAll || up !== lastSyncedCodes[key][idx]) {
           lastSyncedCodes[key][idx] = up;
           if (!up) {
-            if (idx === 2) { fSt.cols[2].alt = 0; cSt.cols[2].alt = 0; }
+            if (idx === 2) fSt.cols[2].alt = 0;
           } else {
             const info = ptsIndex[up];
             if (info && info.alt != null) {
               fSt.cols[idx].alt = info.alt;
-              cSt.cols[idx].alt = info.alt;
             }
           }
         }
       });
     });
-    // Exact Excel link: Perfo 2!D8 = Perfo!$F$8 and Perfos 2 Cougar!D4 = Perfos 1 Cougar!M4
+    // Exact Excel link: Perfo 2!D8 = Perfo!$F$8
     if (nav.etape1.arr && nav.etape2.dep === nav.etape1.arr) {
       state.fennec2.cols[0].alt = state.fennec1.cols[1].alt;
-      state.cougar2.cols[0].alt = state.cougar1.cols[1].alt;
     }
   }
 
-  // Exact Excel formula cascade when editing Perfo 1 / Perfo 2 / Cougar 1 / Cougar 2 inputs
+  // Exact Excel formula cascade when editing Perfo 1 / Perfo 2 inputs
   function cascadePerfoEdit(path, oldVal, newVal) {
     // Fennec crew/pax/fret/souteG/souteD/souteAR: D -> F & J, and Perfo 1 D -> Perfo 2 D,F,J
     const mLoad = path.match(/^(fennec[12])\.(crew|pax|fret|souteG|souteD|souteAR)\.0$/);
@@ -297,25 +313,6 @@
     // Perfo 1 Arrivée Alt -> Perfo 2 Départ Alt (=Perfo!$F$8)
     if (path === 'fennec1.cols.1.alt') {
       state.fennec2.cols[0].alt = newVal;
-      return;
-    }
-    if (path === 'cougar1.cols.1.alt') {
-      state.cougar2.cols[0].alt = newVal;
-      return;
-    }
-
-    // Cougar helico / crew / payload: Depart -> Arr & Dgmt and Cougar 1 -> Cougar 2
-    const mCgr = path.match(/^(cougar[12])\.cols\.0\.(helico|crew|payload)$/);
-    if (mCgr) {
-      const [, stageKey, prop] = mCgr;
-      [1, 2].forEach(c => {
-        if (state[stageKey].cols[c][prop] === oldVal) state[stageKey].cols[c][prop] = newVal;
-      });
-      if (stageKey === 'cougar1') {
-        [0, 1, 2].forEach(c => {
-          if (state.cougar2.cols[c][prop] === oldVal) state.cougar2.cols[c][prop] = newVal;
-        });
-      }
     }
   }
 
@@ -325,13 +322,7 @@
     const tail = db.fleet[state.fennecTailIndex] || db.fleet[0];
     const f1 = global.FennecEngine.computeFennecPerfo(state.fennec1, nav.etape1, tail, state.density, nav.etape1.regime);
     const f2 = global.FennecEngine.computeFennecPerfo(state.fennec2, nav.etape2, tail, state.density, nav.etape2.regime);
-    const c1 = global.CougarEngine.computeCougarPerfo(state.cougar1, nav.etape1, state.density);
-    const c2 = global.CougarEngine.computeCougarPerfo(state.cougar2, nav.etape2, state.density);
-    return { nav, f1, f2, c1, c2 };
-  }
-
-  function isCougarSelected() {
-    return state.aircraftType.toUpperCase().includes('COUGAR');
+    return { nav, f1, f2 };
   }
 
   function renderTopBar() {
@@ -359,23 +350,21 @@
   }
 
   function renderSheetById(sheetId, models) {
-    const { nav, f1, f2, c1, c2 } = models;
-    const isCgr = isCougarSelected();
+    const { nav, f1, f2 } = models;
 
     switch (sheetId) {
       case 'etape1': return global.ViewsCore.renderLogView(1, state, nav, ui);
       case 'etape2': return global.ViewsCore.renderLogView(2, state, nav, ui);
-      case 'perfo1': return global.ViewsCore.renderPerfoView(1, state, nav, f1, c1, db.fleet, ui);
-      case 'perfo2': return global.ViewsCore.renderPerfoView(2, state, nav, f2, c2, db.fleet, ui);
-      case 'carton_ifr_1': return global.ViewsExtra.renderCartonIFR(1, state, f1, c1, isCgr, nav.etape1);
-      case 'carton_ifr_2': return global.ViewsExtra.renderCartonIFR(2, state, f2, c2, isCgr, nav.etape2);
+      case 'perfo1': return global.ViewsCore.renderPerfoView(1, state, nav, f1, db.fleet);
+      case 'perfo2': return global.ViewsCore.renderPerfoView(2, state, nav, f2, db.fleet);
+      case 'carton_ifr_1': return global.ViewsExtra.renderCartonIFR(1, state, f1, nav.etape1);
+      case 'carton_ifr_2': return global.ViewsExtra.renderCartonIFR(2, state, f2, nav.etape2);
       case 'carton_vfr_1': return global.ViewsExtra.renderCartonVFR(1, state, f1);
       case 'carton_vfr_2': return global.ViewsExtra.renderCartonVFR(2, state, f2);
       case 'perfo_cieh_1': return global.ViewsExtra.renderPerfoCIEH(1, f1, ui);
       case 'perfo_cieh_2': return global.ViewsExtra.renderPerfoCIEH(2, f2, ui);
       case 'vol_form_1': return global.ViewsExtra.renderVolForm(1, f1);
       case 'vol_form_2': return global.ViewsExtra.renderVolForm(2, f2);
-      case 'centrage_cougar': return global.ViewsExtra.renderCentrageCougar(state);
       case 'fpl': return global.ViewsExtra.renderFplView(state);
       case 'log_vierge': return global.ViewsExtra.renderLogVierge();
       case 'trajets': return global.ViewsExtra.renderTrajetsManager(db.routes, ui);
@@ -712,7 +701,6 @@
         { id: 'perfo_cieh_1', label: 'Perfo CIEH 1', checked: false, disabled: false },
         { id: 'carton_vfr_1', label: 'Carton Perfo VFR 1', checked: false, disabled: false },
         { id: 'vol_form_1', label: 'Vol Form 1', checked: false, disabled: false },
-        { id: 'centrage_cougar', label: 'Centrage Cougar', checked: false, disabled: false },
         { id: 'fpl', label: 'Plan de Vol (FPL 1)', checked: false, disabled: false }
       ];
       const depCode = nav.etape1.dep || 'VOL';
@@ -1301,11 +1289,6 @@
       showToast('Journal de Navigation vidé (prêt pour impression vierge)');
       return;
     }
-    if (act === 'set-perfo-machine') {
-      ui.perfoMachine = btn.dataset.val;
-      render();
-      return;
-    }
     if (act === 'set-cieh-col') {
       ui.ciehCol = Number(btn.dataset.val);
       render();
@@ -1553,23 +1536,6 @@
       render();
       return;
     }
-    if (act === 'sync-cougar-centrage') {
-      const res = global.CougarEngine.computeCougarCentrage(state.cougarCentrage);
-      ['cougar1', 'cougar2'].forEach(ck => {
-        state[ck].cols.forEach((c, idx) => {
-          c.helico = state.cougarCentrage.mve;
-          c.crew = res.totalCrew;
-          c.payload = res.totalPayload;
-          if (ck === 'cougar1' && idx === 0) c.fuelManual = res.totalFuel;
-        });
-      });
-      saveState();
-      ui.tab = 'perfo1';
-      ui.perfoMachine = 'cougar';
-      render();
-      showToast('Devis de masse Centrage Cougar appliqué aux Perfos Cougar');
-      return;
-    }
     if (act === 'toggle-fpl-strike') {
       const k = btn.dataset.key;
       if (!state.fpl.struck) state.fpl.struck = {};
@@ -1590,12 +1556,9 @@
       const eetStr = String(Math.floor(eetMin / 60)).padStart(2, '0') + String(eetMin % 60).padStart(2, '0');
       const endurMin = state.consoCruise > 0 ? Math.round((s.fuel.f8_totalEmbarque / state.consoCruise) * 60) : 0;
       const endurStr = String(Math.floor(endurMin / 60)).padStart(2, '0') + String(endurMin % 60).padStart(2, '0');
-      const acMap = { FENNEC: 'AS55', COUGAR: 'AS32', CAIMAN: 'NH90', DAUPHIN: 'AS65', GAZELLE: 'GAZL', PUMA: 'PUMA', EC120: 'EC20', SENECA3: 'PA34' };
-      const acKey = Object.keys(acMap).find(k => state.aircraftType.toUpperCase().includes(k));
-
       state.fpl.acid = (st.callsign || state.fpl.acid || 'FMYR').toUpperCase();
       state.fpl.rules = s.regime === 'IFR' ? 'I' : 'V';
-      state.fpl.acType = acKey ? acMap[acKey] : 'AS55';
+      state.fpl.acType = 'AS55';
       state.fpl.adep = s.dep || '';
       state.fpl.ades = s.arr || '';
       state.fpl.altn1 = s.dgmtCode || '';
@@ -1769,7 +1732,6 @@
       state.etape2.reserveFinale = global.NavEngine.defaultFinalReserve(ac, state.etape2.regime, ac.unit, ac.consoEco, state.density);
       const maxCap = global.NavEngine.convertFuel(ac.pleinMaxL, 'L', ac.unit, ac.pleinMaxL, state.density);
       state.etape1.totalEmbarque = Math.round(maxCap);
-      ui.perfoMachine = ac.name.toUpperCase().includes('COUGAR') ? 'cougar' : 'fennec';
       saveState();
       render();
       showToast(`Appareil : ${ac.name} (${ac.unit}, Vp ${ac.vpCruise} kt)`);
@@ -1808,9 +1770,6 @@
     document.querySelectorAll('.nav-tab[data-tab], .sheet-pill[data-tab]').forEach(t => {
       t.addEventListener('click', () => {
         ui.tab = t.dataset.tab;
-        if (ui.tab === 'perfo1' || ui.tab === 'perfo2') {
-          ui.perfoMachine = isCougarSelected() ? 'cougar' : 'fennec';
-        }
         closeAutocomplete();
         render();
         window.scrollTo({ top: 0, behavior: 'instant' });

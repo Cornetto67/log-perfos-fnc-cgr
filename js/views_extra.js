@@ -1,6 +1,6 @@
 /* ==========================================================================
-   views_extra.js — Cartons & Synthèses (IFR, VFR, CIEH, Vol Form, Centrage
-   Cougar, Log Vierge), Plan de Vol (FPL CERFA 14806*01), et Bases & Gestion
+   views_extra.js — Cartons & Synthèses (IFR, VFR, CIEH, Vol Form,
+   Log Vierge), Plan de Vol (FPL CERFA 14806*01), et Bases & Gestion
    ========================================================================== */
 
 (function (global) {
@@ -13,23 +13,20 @@
   // =========================================================================
   // 3. CARTONS & SYNTHÈSES
   // =========================================================================
-  function renderCartonsView(state, navRes, f1, f2, c1, c2, ui) {
+  function renderCartonsView(state, navRes, f1, f2, ui) {
     const sub = ui.cartonsSub || 'carton_ifr';
     const stage = ui.cartonStage || 1;
     const fRes = stage === 1 ? f1 : f2;
-    const cRes = stage === 1 ? c1 : c2;
-    const isCougar = state.aircraftType.toUpperCase().includes('COUGAR') || ui.perfoMachine === 'cougar';
 
     const tabs = [
       ['carton_ifr', '📄 Carton IFR'],
       ['carton_vfr', '🌤 Carton VFR'],
       ['perfo_cieh', '📋 Perfo CIEH'],
       ['vol_form', '✈ Vol Form'],
-      ['centrage_cougar', '⚖ Centrage Cougar'],
       ['log_vierge', '📝 Log Vierge']
     ];
 
-    const stageToggle = (sub !== 'centrage_cougar' && sub !== 'log_vierge') ? `
+    const stageToggle = (sub !== 'log_vierge') ? `
       <div class="flex-row no-print">
         <button class="btn btn-sm ${stage === 1 ? 'btn-primary' : ''}" data-action="set-carton-stage" data-val="1">Étape 1</button>
         <button class="btn btn-sm ${stage === 2 ? 'btn-primary' : ''}" data-action="set-carton-stage" data-val="2">Étape 2</button>
@@ -37,11 +34,10 @@
       </div>` : `<button class="btn btn-sm no-print" data-action="print">🖨 Imprimer</button>`;
 
     let body = '';
-    if (sub === 'carton_ifr') body = renderCartonIFR(stage, state, fRes, cRes, isCougar);
+    if (sub === 'carton_ifr') body = renderCartonIFR(stage, state, fRes);
     else if (sub === 'carton_vfr') body = renderCartonVFR(stage, state, fRes);
     else if (sub === 'perfo_cieh') body = renderPerfoCIEH(stage, fRes, ui);
     else if (sub === 'vol_form') body = renderVolForm(stage, fRes);
-    else if (sub === 'centrage_cougar') body = renderCentrageCougar(state);
     else if (sub === 'log_vierge') body = renderLogVierge();
 
     return `
@@ -55,7 +51,7 @@
     `;
   }
 
-  function renderCartonIFR(stage, state, fRes, cRes, isCougar, navStage) {
+  function renderCartonIFR(stage, state, fRes, navStage) {
     const notesKey = 'cartonIfr' + stage;
     const rawNotes = state[notesKey] || {};
     const visi = Array.isArray(rawNotes.visi) ? rawNotes.visi : ['', '... +1500m', 'J : 1500m\nN : 3km'];
@@ -67,7 +63,7 @@
       ? rawNotes.panneDl
       : [typeof rawNotes.panneDl === 'string' ? rawNotes.panneDl : '', '', ''];
 
-    const cols = isCougar ? cRes.cols : fRes.cols;
+    const cols = fRes.cols;
     const density = Number(state.density) || 0.79;
     const hasDgmt = navStage ? navStage.hasDgmt : true;
     const showCol = i => (i !== 2 || hasDgmt);
@@ -76,20 +72,11 @@
       (navStage && navStage.arr) || cols[1].label || '',
       hasDgmt ? ((navStage && navStage.dgmtCode) || cols[2].label || '') : ''
     ];
-    const machineTitle = isCougar
-      ? 'AS-532 COUGAR'
-      : `AS-555 FENNEC (${fRes.tailObj?.num || ''}/${fRes.tailObj?.imm || ''})`;
+    const machineTitle = `AS-555 FENNEC (${fRes.tailObj?.num || ''}/${fRes.tailObj?.imm || ''})`;
 
-    // Helper: exact Excel Mono DES % / L (Fennec) or (TR0= XX kg) (Cougar)
+    // Helper: exact Excel Mono DES % / L (Fennec)
     function fmtMonoDes(c, i) {
       if (!showCol(i)) return `<td colspan="3" class="center-col muted-empty">—</td>`;
-      if (isCougar) {
-        const limKg = Math.round((c.fuelKg || 0) - ((c.totalMass || 0) - (c.m10Mono || 0)));
-        return `
-          <td class="center-col mono"><strong>${c.m10Mono} kg</strong></td>
-          <td class="center-col mono" style="font-size:11px;color:var(--text-muted);">(TR0=</td>
-          <td class="center-col mono">${limKg} kg)</td>`;
-      }
       const massVal = typeof c.des1Mass === 'number' ? `${c.des1Mass} kg` : esc(c.des1Mass || '—');
       let pctStr = '';
       if (typeof c.des1Mass === 'number') {
@@ -107,17 +94,6 @@
     // Helper: exact Excel R7-8 Masse / centrage / Tr0 (3 sub-cols, 3rd sub-col stacked L + %)
     function fmtMasseCgTr0(c, i) {
       if (!showCol(i)) return `<td colspan="3" class="center-col muted-empty">—</td>`;
-      if (isCougar) {
-        const fuelKg = Math.round(c.fuelKg || 0);
-        const fuelL = Math.round(fuelKg / density);
-        return `
-          <td class="center-col mono"><strong>${c.totalMass} kg</strong></td>
-          <td class="center-col mono">—</td>
-          <td class="center-col mono cifr-stack">
-            <div class="cifr-stack-top">${fuelKg} kg</div>
-            <div class="cifr-stack-bot">${fuelL} L</div>
-          </td>`;
-      }
       return `
         <td class="center-col mono"><strong>${c.mass} kg</strong></td>
         <td class="center-col mono ${c.cgOk ? '' : 'text-danger'}"><strong>${c.cg.toFixed(2)}</strong></td>
@@ -139,17 +115,14 @@
     // Helper: exact Excel R11 (Vz à N / pente %) & R13 (Vz à N-1 / pente %)
     function fmtVzPente(c, i, isMono) {
       if (!showCol(i)) return `<td colspan="3" class="center-col muted-empty">—</td>`;
-      const vz = isCougar
-        ? (isMono ? c.vzVyMono : c.vzVyBi)
-        : (isMono ? c.vz1_65 : c.vz2_65);
+      const vz = isMono ? c.vz1_65 : c.vz2_65;
       if (typeof vz !== 'number' || !Number.isFinite(vz)) {
         return `<td colspan="2" class="center-col mono">${esc(vz || '—')}</td><td class="center-col mono">—</td>`;
       }
       const pente = Math.round(vz / 65);
-      const penteStr = isCougar ? `≈ ${pente} %` : `${pente} %`;
       return `
         <td colspan="2" class="center-col mono"><strong>${vz} ft/min</strong></td>
-        <td class="center-col mono"><strong>${penteStr}</strong></td>`;
+        <td class="center-col mono"><strong>${pente} %</strong></td>`;
     }
 
     return `
@@ -283,7 +256,6 @@
                 <td colspan="2" class="cifr-lbl">Dist. arrêt DA50</td>
                 ${[0, 1, 2].map(i => {
                   if (!showCol(i)) return `<td colspan="3" class="center-col muted-empty">—</td>`;
-                  if (isCougar) return `<td colspan="3" class="center-col muted-empty"></td>`;
                   const v = cols[i].da50;
                   return `<td colspan="3" class="center-col mono"><strong>${typeof v === 'number' ? v + ' m' : esc(v || '—')}</strong></td>`;
                 }).join('')}
@@ -293,7 +265,7 @@
                 <td colspan="2" class="cifr-lbl">ALTI STAB. N-1</td>
                 ${[0, 1, 2].map(i => {
                   if (!showCol(i)) return `<td colspan="3" class="center-col muted-empty">—</td>`;
-                  const v = isCougar ? cols[i].plafPiuMono0 : cols[i].altiStab;
+                  const v = cols[i].altiStab;
                   return `<td colspan="3" class="center-col mono"><strong>${typeof v === 'number' ? v + ' ft' : esc(v || '—')}</strong></td>`;
                 }).join('')}
               </tr>
@@ -430,109 +402,6 @@
     `;
   }
 
-  function renderCentrageCougar(state) {
-    const cState = state.cougarCentrage;
-    const res = global.CougarEngine.computeCougarCentrage(cState);
-    // CG gauge bar position (4.30m to 5.05m)
-    const pct = Math.max(0, Math.min(100, ((res.cg - 4.30) / (5.05 - 4.30)) * 100));
-    const avPct = Math.max(0, Math.min(100, ((res.limAv - 4.30) / (5.05 - 4.30)) * 100));
-    const arPct = Math.max(0, Math.min(100, ((res.limAr - 4.30) / (5.05 - 4.30)) * 100));
-
-    return `
-      <div class="card">
-        <div class="card-header cougar-hdr">
-          <span>⚖ CENTRAGE AS-532 COUGAR — PLAN DE CHARGEMENT CABINE</span>
-          <button class="btn btn-sm btn-primary no-print" data-action="sync-cougar-centrage">↪ Appliquer aux Perfos Cougar</button>
-        </div>
-        <div class="card-body">
-          <!-- Summary Bar -->
-          <div class="grid-4 mb-8">
-            <div class="card cgr-total" style="margin:0;padding:10px;text-align:center;">
-              <div style="font-size:11px;">MASSE TOTALE</div>
-              <div class="val-big ${res.mass > 9000 ? 'text-danger' : ''}">${res.mass} kg</div>
-              <div style="font-size:11px;">Max 9000 kg</div>
-            </div>
-            <div class="card cgr-total" style="margin:0;padding:10px;text-align:center;">
-              <div style="font-size:11px;">CENTRAGE (X)</div>
-              <div class="val-big ${res.ok ? '' : 'text-danger'}">${res.cg.toFixed(3)} m</div>
-              <div style="font-size:11px;">${res.ok ? '✅ DANS LES LIMITES' : '⚠ HORS LIMITES'}</div>
-            </div>
-            <div class="card cgr-total" style="margin:0;padding:10px;text-align:center;">
-              <div style="font-size:11px;">LIMITE AV / AR</div>
-              <div class="val-big">${res.limAv.toFixed(3)} / ${res.limAr.toFixed(2)} m</div>
-              <div style="font-size:11px;">Moment: ${res.moment} m·kg</div>
-            </div>
-            <div class="card cgr-crew" style="margin:0;padding:10px;text-align:center;">
-              <div style="font-size:11px;">DÉCOMPOSITION</div>
-              <div class="mono" style="font-size:12px;font-weight:700;">Éq: ${res.totalCrew} • Pay: ${res.totalPayload} • TR0: ${res.totalFuel}</div>
-            </div>
-          </div>
-
-          <!-- Visual CG Bar -->
-          <div style="position:relative;height:30px;background:#e2e8f0;border-radius:15px;margin:12px 0 18px;overflow:hidden;border:1px solid var(--border-strong);">
-            <div style="position:absolute;left:${avPct}%;width:${arPct - avPct}%;top:0;bottom:0;background:rgba(34,197,94,0.35);border-left:2px solid #15803d;border-right:2px solid #15803d;"></div>
-            <div style="position:absolute;left:${pct}%;top:2px;bottom:2px;width:6px;margin-left:-3px;border-radius:3px;background:${res.ok ? '#1d4ed8' : '#dc2626'};"></div>
-          </div>
-
-          <div class="table-scroll">
-            <table class="avi-table">
-              <thead>
-                <tr>
-                  <th>Poste / Zone Cabine</th>
-                  <th>Bras (m)</th>
-                  <th>Bancs / Struct (kg)</th>
-                  <th>Pax Gauche (kg)</th>
-                  <th>Pax Droite (kg)</th>
-                  <th>Fret / Autre (kg)</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr class="cgr-mve">
-                  <td><strong>MVE (Hélico à vide)</strong></td>
-                  <td><input type="number" inputmode="decimal" step="0.005" class="cell-input num" data-bind="cougarCentrage.mveArm" value="${cState.mveArm}"></td>
-                  <td colspan="4"><input type="number" inputmode="numeric" class="cell-input num" data-bind="cougarCentrage.mve" value="${cState.mve}"></td>
-                </tr>
-                <tr class="cgr-crew">
-                  <td><strong>Poste Pilote G / Copilote D</strong></td>
-                  <td class="center-col mono">1.280</td>
-                  <td></td>
-                  <td><input type="number" inputmode="numeric" class="cell-input num" data-bind="cougarCentrage.piloteG" value="${cState.piloteG}"></td>
-                  <td><input type="number" inputmode="numeric" class="cell-input num" data-bind="cougarCentrage.piloteD" value="${cState.piloteD}"></td>
-                  <td></td>
-                </tr>
-                <tr class="cgr-crew">
-                  <td><strong>MVAVT (Mécanicien navigant)</strong></td>
-                  <td class="center-col mono">1.924</td>
-                  <td colspan="4"><input type="number" inputmode="numeric" class="cell-input num" data-bind="cougarCentrage.mvavt" value="${cState.mvavt}"></td>
-                </tr>
-                ${cState.benches.map((b, i) => `
-                  <tr>
-                    <td class="${i === cState.benches.length - 1 ? 'cgr-fret' : 'cgr-pax'}"><strong>${esc(b.label)}</strong></td>
-                    <td class="center-col mono">${b.arm.toFixed(2)}</td>
-                    <td class="cgr-bench"><input type="number" inputmode="numeric" class="cell-input num" data-bind="cougarCentrage.benches.${i}.benchKg" value="${b.benchKg}"></td>
-                    <td class="cgr-pax"><input type="number" inputmode="numeric" class="cell-input num" data-bind="cougarCentrage.benches.${i}.paxG" value="${b.paxG}"></td>
-                    <td class="cgr-pax"><input type="number" inputmode="numeric" class="cell-input num" data-bind="cougarCentrage.benches.${i}.paxD" value="${b.paxD}"></td>
-                    <td class="cgr-fret"><input type="number" inputmode="numeric" class="cell-input num" data-bind="cougarCentrage.benches.${i}.fretKg" value="${b.fretKg}"></td>
-                  </tr>
-                `).join('')}
-                <tr class="cgr-fuel">
-                  <td><strong>Carburant TR0 — Principaux</strong></td>
-                  <td class="center-col mono">4.386</td>
-                  <td colspan="4"><input type="number" inputmode="numeric" class="cell-input num" data-bind="cougarCentrage.keroPrinc" value="${cState.keroPrinc}"></td>
-                </tr>
-                <tr class="cgr-fuel">
-                  <td><strong>Carburant TR0 — Sponson / Conv.</strong></td>
-                  <td class="center-col mono">6.630</td>
-                  <td colspan="4"><input type="number" inputmode="numeric" class="cell-input num" data-bind="cougarCentrage.keroSponson" value="${cState.keroSponson}"></td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    `;
-  }
-
   function renderLogVierge() {
     const buildBlankTable = (count, arrowLbl) => {
       const gridCls = count === 10 ? 'stagger-main' : 'stagger-dgmt';
@@ -579,17 +448,17 @@
           ${buildBlankTable(5, '↑ (5) Rés finale')}
           <div class="bilan-wrap">
             <table class="bilan-table">
-              <tr><td colspan="3" class="hdr-cell">CARBURANT (% Fennec - L Puma - kg Cougar)</td></tr>
-              <tr><td class="b-lbl">1- forfait M/R-roulage</td><td class="b-hint">5% ou 100 L ou 80 kg</td><td class="b-val"></td></tr>
+              <tr><td colspan="3" class="hdr-cell">CARBURANT (% ou L — Fennec)</td></tr>
+              <tr><td class="b-lbl">1- forfait M/R-roulage</td><td class="b-hint">5% ou 40 L</td><td class="b-val"></td></tr>
               <tr><td class="b-lbl">2- conso d'étape</td><td class="b-hint">procédure = forfait* ou conso réelle</td><td class="b-val"></td></tr>
               <tr><td class="b-lbl">3- réserve de route</td><td class="b-hint">IFR : 10% de (2) / VFR : 5% de (2)</td><td class="b-val"></td></tr>
               <tr><td class="b-lbl">4- Dégagement</td><td></td><td class="b-val"></td></tr>
-              <tr><td class="b-lbl">5- Réserve finale</td><td class="b-hint">14 % ou 300 L ou 240 kg</td><td class="b-val"></td></tr>
+              <tr><td class="b-lbl">5- Réserve finale</td><td class="b-hint">14 % ou 100 L (IFR) / 10 % ou 80 L (VFR)</td><td class="b-val"></td></tr>
               <tr style="background:#e2e8f0;"><td class="b-lbl">6- Total mini</td><td></td><td class="b-val"></td></tr>
               <tr><td class="b-lbl">7- Carbu sup</td><td></td><td class="b-val"></td></tr>
               <tr><td class="b-lbl">8- Total embarqué</td><td></td><td class="b-val"></td></tr>
             </table>
-            <div class="bilan-notes"><div class="bilan-notes-hdr">Notes</div><div style="padding:5px;font-size:9.5px;color:var(--text-muted);">* : pour la procédure, prendre le forfait de 5% ou 100L ou 80kg, ou calculer la consommation réelle</div></div>
+            <div class="bilan-notes"><div class="bilan-notes-hdr">Notes</div><div style="padding:5px;font-size:9.5px;color:var(--text-muted);">* : pour la procédure, prendre le forfait de 5% ou 40 L, ou calculer la consommation réelle</div></div>
           </div>
         </div>
         <div class="log-right-half">
@@ -1083,7 +952,6 @@
     renderCartonVFR,
     renderPerfoCIEH,
     renderVolForm,
-    renderCentrageCougar,
     renderLogVierge,
     renderFplView,
     renderBasesView,

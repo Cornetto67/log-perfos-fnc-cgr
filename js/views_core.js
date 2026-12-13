@@ -566,7 +566,7 @@
                     <option value="">${depProcs.length ? 'Aucune (départ direct / manuel)' : 'Aucune SID publiée'}</option>
                     ${depProcs.map(p => `<option value="${esc(p.id)}" ${st.depProc === p.id ? 'selected' : ''}>${esc(p.n)}${p.r ? ' • ' + esc(p.r) : ''} (${p.d} Nm)</option>`).join('')}
                   </select>
-                  ${activeDepProc ? `<button type="button" class="btn btn-sm" style="min-height:34px;padding:0 8px;" data-action="open-proc-modal" data-stage="${key}" data-role="dep" title="Détail SID">👁</button>` : ''}
+                  ${activeDepProc ? `<button type="button" class="btn btn-sm btn-primary" style="min-height:34px;padding:0 9px;white-space:nowrap;" data-action="open-proc-plate" data-key="${key}_dep" title="Afficher la fiche SID (SVG hors-ligne + PDF SIA)">📄 Fiche</button>` : ''}
                 </div>
               </div>
               <div class="proc-sel-box">
@@ -576,6 +576,7 @@
                     <option value="">${starProcs.length ? 'Aucune (arrivée directe)' : 'Aucune STAR publiée'}</option>
                     ${starProcs.map(p => `<option value="${esc(p.id)}" ${st.starProc === p.id ? 'selected' : ''}>${esc(p.n)} (${p.d} Nm)</option>`).join('')}
                   </select>
+                  ${activeStarProc ? `<button type="button" class="btn btn-sm btn-primary" style="min-height:34px;padding:0 9px;white-space:nowrap;" data-action="open-proc-plate" data-key="${key}_star" title="Afficher la fiche STAR (SVG hors-ligne + PDF SIA)">📄 Fiche</button>` : ''}
                 </div>
               </div>
               <div class="proc-sel-box">
@@ -585,7 +586,7 @@
                     <option value="">${iapProcs.length ? 'Aucune (percée manuelle)' : 'Aucune percée publiée'}</option>
                     ${iapProcs.map(p => `<option value="${esc(p.id)}" ${st.iapProc === p.id ? 'selected' : ''}>[${esc(p.t)}] ${esc(p.n)} (${p.d} Nm)</option>`).join('')}
                   </select>
-                  ${(activeStarProc || activeIapProc) ? `<button type="button" class="btn btn-sm" style="min-height:34px;padding:0 8px;" data-action="open-proc-modal" data-stage="${key}" data-role="arr" title="Détail STAR &amp; Percée">👁</button>` : ''}
+                  ${activeIapProc ? `<button type="button" class="btn btn-sm btn-primary" style="min-height:34px;padding:0 9px;white-space:nowrap;" data-action="open-proc-plate" data-key="${key}_iap" title="Afficher la fiche de percée (SVG hors-ligne + PDF SIA)">📄 Fiche</button>` : ''}
                 </div>
               </div>
             </div>

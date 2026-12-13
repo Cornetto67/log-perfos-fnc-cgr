@@ -75,6 +75,8 @@ def build_zip():
         'js/pdf_export.js',
         'js/nav.js',
         'js/fennec.js',
+        'js/gnss.js',
+        'js/proc_plate.js',
         'js/map.js',
         'js/views_core.js',
         'js/views_extra.js',

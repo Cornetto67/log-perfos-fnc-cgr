@@ -432,10 +432,10 @@
       }
 
       [
-        { item: procs.dep, col: '#7c3aed', dash: '10 5', tag: 'SID', cls: 'map-proc-sid' },
-        { item: procs.star, col: '#0891b2', dash: '12 5', tag: 'STAR', cls: 'map-proc-star' },
-        { item: procs.iap, col: '#db2777', dash: null, tag: 'PERCÉE', cls: 'map-proc-iap' }
-      ].forEach(({ item, col, dash, tag, cls }) => {
+        { item: procs.dep, col: '#7c3aed', dash: '10 5', tag: 'SID', cls: 'map-proc-sid', pKey: (opts.stageKey || 'etape1') + '_dep' },
+        { item: procs.star, col: '#0891b2', dash: '12 5', tag: 'STAR', cls: 'map-proc-star', pKey: (opts.stageKey || 'etape1') + '_star' },
+        { item: procs.iap, col: '#db2777', dash: null, tag: 'PERCÉE', cls: 'map-proc-iap', pKey: (opts.stageKey || 'etape1') + '_iap' }
+      ].forEach(({ item, col, dash, tag, cls, pKey }) => {
         if (!item) return;
         if (item.mainLatLngs && item.mainLatLngs.length >= 2) {
           L.polyline(item.mainLatLngs, { color: '#ffffff', weight: interactive ? 6.5 : 4.2, opacity: 0.82, interactive: false }).addTo(grp);
@@ -448,6 +448,9 @@
                 <strong style="color:${col};">${tag} (${item.proc.t}) • ${item.proc.n}</strong><br>
                 Terrain : <b>${item.icao}</b> ${item.proc.r ? '• ' + item.proc.r : ''}<br>
                 Longueur : <b>${item.procNm} Nm</b>
+                <div style="margin-top:6px;">
+                  <button type="button" class="btn btn-sm btn-primary" style="min-height:28px;font-size:11px;" data-action="open-proc-plate" data-key="${pKey}">📄 Ouvrir la fiche</button>
+                </div>
               </div>
             `);
           }
@@ -490,6 +493,10 @@
                   ${mk.dist != null ? ` • Dist : <b>${mk.dist} Nm</b>` : ''}
                   ${mk.altStr ? `<br>Alt : <b>${mk.altStr}</b>` : ''}
                   ${mk.vert ? `<br>Pente : <b>${mk.vert}</b>` : ''}
+                  <div style="display:flex;gap:4px;margin-top:6px;">
+                    <button type="button" class="btn btn-sm btn-primary" style="min-height:26px;font-size:11px;" data-action="open-proc-plate" data-key="${pKey}">📄 Fiche</button>
+                    <button type="button" class="btn btn-sm" style="min-height:26px;font-size:11px;" data-action="gnss-direct-to" data-code="${mk.code}" data-lat="${mk.lat}" data-lon="${mk.lon}">D→ Direct</button>
+                  </div>
                 </div>
               `);
             }
@@ -516,6 +523,9 @@
             ${p.info.alt != null ? `Alt : <b>${p.info.alt} ft</b> • ` : ''}Déc : <b>${p.info.dec != null ? p.info.dec + '°' : '—'}</b>
             ${p.navaidFreq ? `<br><span style="color:#1d4ed8;font-family:monospace;">${p.navaidFreq} ${p.navaidMorse || ''}</span>` : ''}
             ${tr0Str}
+            <div style="margin-top:6px;">
+              <button type="button" class="btn btn-sm" style="min-height:26px;font-size:11px;" data-action="gnss-direct-to" data-code="${p.code}" data-lat="${p.info.lat}" data-lon="${p.info.lon}">D→ Direct-To</button>
+            </div>
           </div>
         `);
       }
@@ -644,13 +654,13 @@
 
     if (mapUi.showE1 && navComputed.etape1) {
       const b1 = drawStageOnGroup(fullRouteGroup, navComputed.etape1, navComputed.unit, {
-        colorMain: '#1d4ed8', colorDgmt: '#ea580c', interactive: true, showLegLabels: true, showProcs: mapUi.showProcs, stageLabel: 'Étape 1'
+        colorMain: '#1d4ed8', colorDgmt: '#ea580c', interactive: true, showLegLabels: true, showProcs: mapUi.showProcs, stageLabel: 'Étape 1', stageKey: 'etape1'
       });
       allBounds = allBounds.concat(b1);
     }
     if (mapUi.showE2 && navComputed.etape2) {
       const b2 = drawStageOnGroup(fullRouteGroup, navComputed.etape2, navComputed.unit, {
-        colorMain: '#15803d', colorDgmt: '#d97706', interactive: true, showLegLabels: true, showProcs: mapUi.showProcs, stageLabel: 'Étape 2'
+        colorMain: '#15803d', colorDgmt: '#d97706', interactive: true, showLegLabels: true, showProcs: mapUi.showProcs, stageLabel: 'Étape 2', stageKey: 'etape2'
       });
       allBounds = allBounds.concat(b2);
     }
@@ -679,10 +689,243 @@
     };
   }
 
+  // =========================================================================
+  // 2b. OFFLINE ROUTE TILE PRELOADER (Caches OACI / active basemap into sw.js)
+  // =========================================================================
+  let preloadAbort = false;
+
+  function lonLatToTile(lon, lat, z) {
+    const n = Math.pow(2, z);
+    const x = Math.floor(((lon + 180) / 360) * n);
+    const latRad = (lat * Math.PI) / 180;
+    const y = Math.floor(((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n);
+    return [Math.max(0, Math.min(n - 1, x)), Math.max(0, Math.min(n - 1, y))];
+  }
+
+  function tileUrlForBasemap(basemapId, z, x, y) {
+    if (basemapId === 'oaci' || basemapId === 'ifr_low' || basemapId === 'ifr_high') {
+      return 'https://data.geopf.fr/private/wmts?SERVICE=WMTS&VERSION=1.0.0&REQUEST=GetTile' +
+        '&apikey=ign_scan_ws&LAYER=GEOGRAPHICALGRIDSYSTEMS.MAPS.SCAN-OACI&STYLE=normal' +
+        `&FORMAT=image/jpeg&TILEMATRIXSET=PM&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}`;
+    }
+    if (basemapId === 'ofm' || basemapId === 'aero1m') {
+      return [
+        `https://nwy-tiles-api.prod.newaydata.com/tiles/${z}/${x}/${y}.jpg?path=latest/base/latest`,
+        `https://nwy-tiles-api.prod.newaydata.com/tiles/${z}/${x}/${y}.png?path=latest/aero/latest`
+      ];
+    }
+    if (basemapId === 'topo') {
+      return `https://a.tile.opentopomap.org/${z}/${x}/${y}.png`;
+    }
+    if (basemapId === 'sat') {
+      return 'https://data.geopf.fr/wmts?SERVICE=WMTS&VERSION=1.0.0&REQUEST=GetTile' +
+        '&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&FORMAT=image/jpeg' +
+        `&TILEMATRIXSET=PM&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}`;
+    }
+    return null;
+  }
+
+  function collectCorridorCoords(navComputed) {
+    const segs = [];
+    const pushChain = pts => {
+      for (let i = 0; i < pts.length; i++) {
+        segs.push([pts[i][0], pts[i][1]]);
+        if (i < pts.length - 1) {
+          const steps = 6;
+          for (let s = 1; s < steps; s++) {
+            const f = s / steps;
+            segs.push([pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f]);
+          }
+        }
+      }
+    };
+    ['etape1', 'etape2'].forEach(k => {
+      const st = navComputed && navComputed[k];
+      if (!st) return;
+      const { mainPts, dgmtPts } = collectCoords(st);
+      pushChain(mainPts.map(p => [p.info.lat, p.info.lon]));
+      pushChain(dgmtPts.map(p => [p.info.lat, p.info.lon]));
+      if (st.procedures) {
+        [st.procedures.dep, st.procedures.star, st.procedures.iap].forEach(pr => {
+          if (pr && pr.mainLatLngs) pushChain(pr.mainLatLngs);
+        });
+      }
+    });
+    return segs;
+  }
+
+  async function preloadRouteTiles(navComputed, barEl) {
+    if (!('caches' in window)) {
+      if (barEl) {
+        barEl.innerHTML = '<span>⚠ Cache hors-ligne disponible uniquement en HTTPS (GitHub Pages).</span><button type="button" class="btn btn-sm" data-preload-close="1">OK</button>';
+        barEl.classList.remove('hidden');
+      }
+      return;
+    }
+    const pts = collectCorridorCoords(navComputed);
+    if (!pts.length) {
+      if (barEl) {
+        barEl.innerHTML = '<span>⚠ Aucun point de route à pré-charger.</span><button type="button" class="btn btn-sm" data-preload-close="1">OK</button>';
+        barEl.classList.remove('hidden');
+      }
+      return;
+    }
+
+    const bm = isRoutierMode(mapUi.basemap) ? 'oaci' : mapUi.basemap;
+    const bmLabel = (BASEMAPS.find(b => b.id === bm) || {}).label || 'OACI 1/500k';
+    const zoomLevels = (bm === 'oaci') ? [7, 8, 9, 10, 11] : [7, 8, 9, 10];
+    const bufLat = 0.20; // ~12 Nm buffer around corridor
+    const bufLon = 0.28;
+    const MAX_TILES = 420;
+    const urlSet = new Set();
+
+    for (const z of zoomLevels) {
+      const zUrls = [];
+      const seenXY = new Set();
+      for (const [lat, lon] of pts) {
+        const [x1, y1] = lonLatToTile(lon - bufLon, lat + bufLat, z);
+        const [x2, y2] = lonLatToTile(lon + bufLon, lat - bufLat, z);
+        for (let x = Math.min(x1, x2); x <= Math.max(x1, x2); x++) {
+          for (let y = Math.min(y1, y2); y <= Math.max(y1, y2); y++) {
+            const k = `${x}_${y}`;
+            if (seenXY.has(k)) continue;
+            seenXY.add(k);
+            const u = tileUrlForBasemap(bm, z, x, y);
+            if (Array.isArray(u)) u.forEach(s => zUrls.push(s));
+            else if (u) zUrls.push(u);
+          }
+        }
+      }
+      if (urlSet.size + zUrls.length > MAX_TILES && z >= 10) {
+        // Cap cleanly while keeping full zooms 7..9 + as much of 10 as fits
+        for (const s of zUrls) {
+          if (urlSet.size >= MAX_TILES) break;
+          urlSet.add(s);
+        }
+        break;
+      }
+      zUrls.forEach(s => urlSet.add(s));
+    }
+
+    const urls = Array.from(urlSet);
+    preloadAbort = false;
+    const cache = await caches.open('log-perfos-tiles-v1');
+    let done = 0, ok = 0, cachedAlready = 0;
+
+    const updateBar = (finished) => {
+      if (!barEl) return;
+      barEl.classList.remove('hidden');
+      const pct = Math.round((done / Math.max(1, urls.length)) * 100);
+      if (finished) {
+        barEl.innerHTML = `
+          <span>✅ <b>${bmLabel}</b> : ${ok + cachedAlready}/${urls.length} tuiles prêtes hors-ligne (${cachedAlready} déjà en cache)</span>
+          <button type="button" class="btn btn-sm btn-primary" data-preload-close="1">OK</button>`;
+      } else {
+        barEl.innerHTML = `
+          <span>📥 Pré-chargement <b>${bmLabel}</b> : ${done}/${urls.length} (${pct}%)</span>
+          <div class="tile-preload-track"><div class="tile-preload-fill" style="width:${pct}%;"></div></div>
+          <button type="button" class="btn btn-sm btn-danger" data-preload-cancel="1">Annuler</button>`;
+      }
+    };
+
+    updateBar(false);
+    const CONCURRENCY = 6;
+    let idx = 0;
+    const worker = async () => {
+      while (idx < urls.length && !preloadAbort) {
+        const u = urls[idx++];
+        try {
+          const existing = await cache.match(u, { ignoreVary: true });
+          if (existing) {
+            cachedAlready++;
+          } else {
+            const resp = await fetch(u, { mode: 'no-cors' });
+            if (resp && (resp.ok || resp.type === 'opaque')) {
+              await cache.put(u, resp);
+              ok++;
+            }
+          }
+        } catch (e) { /* offline or tile unavailable */ }
+        done++;
+        if (done % 4 === 0 || done === urls.length) updateBar(false);
+      }
+    };
+
+    await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+    updateBar(true);
+  }
+
+  function renderGnssHudHtml(snap) {
+    if (!snap || (!snap.active && snap.status === 'off')) return '';
+    const tel = snap.telemetry;
+    const f = tel && tel.fix;
+    const tgt = tel && tel.target;
+
+    let badgeCls = 'gnss-st-acq';
+    let badgeTxt = '📡 ACQUISITION GNSS…';
+    if (snap.status === 'locked') {
+      badgeCls = 'gnss-st-ok';
+      badgeTxt = `📡 GNSS LIVE${f && f.accuracyM ? ' ±' + f.accuracyM + 'm' : ''}`;
+    } else if (snap.status === 'sim') {
+      badgeCls = 'gnss-st-sim';
+      badgeTxt = '🧪 SIMU VOL';
+    } else if (snap.status === 'error') {
+      badgeCls = 'gnss-st-err';
+      badgeTxt = '⚠ GNSS';
+    }
+
+    let xtkHtml = '—';
+    if (tel && tel.xtkNm != null) {
+      const absX = Math.abs(tel.xtkNm).toFixed(1);
+      if (tel.xtkSide === 'AXE') xtkHtml = '<span style="color:#4ade80;">SUR AXE</span>';
+      else if (tel.xtkSide === 'D') xtkHtml = `<span style="color:#fbbf24;">${absX} Nm D →</span>`;
+      else xtkHtml = `<span style="color:#fbbf24;">← G ${absX} Nm</span>`;
+    }
+
+    return `
+      <div class="gnss-hud-row">
+        <div class="gnss-hud-left">
+          <span class="gnss-status-pill ${badgeCls}">${badgeTxt}</span>
+          ${snap.errorMsg ? `<span class="gnss-err-txt">${snap.errorMsg}</span>` : ''}
+          <div class="gnss-metric"><small>Vs</small><strong>${f ? f.speedKt + ' kt' : '—'}</strong></div>
+          <div class="gnss-metric"><small>Rm (GNSS)</small><strong>${f && f.trackMag != null ? String(f.trackMag).padStart(3, '0') + '°' : '—'}</strong></div>
+          <div class="gnss-metric"><small>Alt GPS</small><strong>${f && f.altFt != null ? f.altFt + ' ft' : '—'}</strong></div>
+        </div>
+
+        <div class="gnss-hud-nav">
+          <div class="gnss-wpt-box">
+            <button type="button" class="gnss-mini-btn" data-gnss-cmd="prev-wp" title="Point précédent">◀</button>
+            <div class="gnss-wpt-name">
+              <small>${tgt && tgt.isDirect ? 'DIRECT-TO' : 'PROCHAIN WPT'}</small>
+              <strong>${tgt ? tgt.code : '—'}</strong>
+            </div>
+            <button type="button" class="gnss-mini-btn" data-gnss-cmd="next-wp" title="Point suivant">▶</button>
+            ${tgt && tgt.isDirect ? `<button type="button" class="gnss-mini-btn" data-gnss-cmd="clear-dto" title="Revenir à la route">✕</button>` : ''}
+          </div>
+          <div class="gnss-metric"><small>BRG</small><strong>${tel && tel.brgMag != null ? String(tel.brgMag).padStart(3, '0') + '°' : '—'}</strong></div>
+          <div class="gnss-metric"><small>DIST</small><strong>${tel && tel.distNm != null ? tel.distNm.toFixed(1) + ' Nm' : '—'}</strong></div>
+          <div class="gnss-metric"><small>ETE</small><strong>${tel ? tel.ete : '—'}</strong></div>
+          <div class="gnss-metric"><small>XTK</small><strong>${xtkHtml}</strong></div>
+        </div>
+
+        <div class="gnss-hud-actions">
+          <button type="button" class="tb-btn ${snap.follow ? 'map-toggle-on' : ''}" data-gnss-cmd="follow" title="Centrage auto sur l'hélicoptère">🎯 Suivi</button>
+          <button type="button" class="tb-btn ${snap.showTrace ? 'map-toggle-on' : ''}" data-gnss-cmd="trace" title="Afficher/masquer la trace parcourue">〰 ${snap.traceDistNm} Nm</button>
+          ${snap.traceCount >= 2 ? `<button type="button" class="tb-btn" data-gnss-cmd="export-gpx" title="Exporter la trace en GPX">⬇ GPX</button>` : ''}
+          ${snap.traceCount > 0 ? `<button type="button" class="tb-btn" data-gnss-cmd="clear-trace" title="Effacer la trace">🗑</button>` : ''}
+          <button type="button" class="tb-btn ${snap.simActive ? 'map-toggle-on' : ''}" data-gnss-cmd="sim" title="Simuler un vol le long de la route (test au sol)">🧪 Simu</button>
+          <button type="button" class="tb-btn" style="background:#991b1b;border-color:#ef4444;" data-gnss-cmd="stop" title="Arrêter le suivi GNSS">⏹</button>
+        </div>
+      </div>
+    `;
+  }
+
   function openFullMap(navComputed, dbPoints, focusStage = 1) {
     mapUi.isOpen = true;
     mapUi.focusStage = focusStage;
     const enr6 = getSiaEnr6Urls();
+    const activeProcs = global.ProcPlate ? global.ProcPlate.collectActiveProcedures(navComputed) : [];
+    const gnssSnap = global.GnssEngine ? global.GnssEngine.getSnapshot() : null;
 
     let overlay = document.getElementById('map-fullscreen-overlay');
     if (!overlay) {
@@ -707,8 +950,11 @@
           </div>
         </div>
         <div class="flex-row" style="gap:5px;">
+          <button type="button" id="btn-map-gnss" class="tb-btn ${gnssSnap && gnssSnap.active ? 'gnss-btn-live' : ''}" data-map-cmd="gnss" style="border-color:#22c55e;" title="Activer le suivi GNSS iPad en temps réel (ou Simulation)">📡 GNSS</button>
+          <button type="button" class="tb-btn" data-map-cmd="preload" style="border-color:#38bdf8;" title="Pré-charger les tuiles de la carte le long de la route pour le vol hors-ligne">📥 Pré-charger</button>
+          <button type="button" class="tb-btn ${activeProcs.length ? 'map-toggle-on' : ''}" data-map-cmd="plates" style="border-color:#f472b6;" title="Afficher la fiche de la procédure insérée (SVG hors-ligne + PDF SIA)">📄 Fiches${activeProcs.length ? ' (' + activeProcs.length + ')' : ''}</button>
           <button type="button" class="tb-btn ${mapUi.showIfrRoutes ? 'map-toggle-on' : ''}" data-map-toggle="showIfrRoutes" style="border-color:#38bdf8;" title="Superposer les 289 Airways IFR SIA sur la carte choisie">✈ Airways</button>
-          <button type="button" class="tb-btn ${mapUi.showVfrZones ? 'map-toggle-on' : ''}" data-map-toggle="showVfrZones" style="border-color:#fbbf24;" title="Superposer les espaces VFR (CTR/TMA/Zones) sur le Routier / Relief">🌐 Zones VFR</button>
+          <button type="button" class="tb-btn ${mapUi.showVfrZones ? 'map-toggle-on' : ''}" data-map-toggle="showVfrZones" style="border-color:#fbbf24;" title="Superposer les espaces VFR (CTR/TMA/Zones)">🌐 Zones</button>
           <button type="button" class="tb-btn ${mapUi.showE1 ? 'map-toggle-on' : ''}" data-map-toggle="showE1" style="border-color:#60a5fa;">━ Ét.1</button>
           <button type="button" class="tb-btn ${mapUi.showE2 ? 'map-toggle-on' : ''}" data-map-toggle="showE2" style="border-color:#4ade80;">━ Ét.2</button>
           <button type="button" class="tb-btn ${mapUi.showProcs ? 'map-toggle-on' : ''}" data-map-toggle="showProcs" style="border-color:#e879f9;">┄ Proc.</button>
@@ -718,7 +964,9 @@
           <button type="button" class="tb-btn" style="background:#dc2626;border-color:#ef4444;" data-map-cmd="close">✕ Fermer</button>
         </div>
       </div>
+      <div id="map-preload-bar" class="tile-preload-bar hidden"></div>
       <div id="map-fs-canvas" class="map-fs-canvas"></div>
+      <div id="map-gnss-hud" class="gnss-hud ${gnssSnap && gnssSnap.active ? '' : 'hidden'}">${renderGnssHudHtml(gnssSnap)}</div>
       <div class="map-fs-legend">
         <span><i style="background:#1d4ed8;"></i> Ét.1</span>
         <span><i style="background:#ea580c;border-style:dashed;"></i> Dgmt 1</span>
@@ -727,9 +975,9 @@
         <span><i style="background:#7c3aed;border-style:dashed;"></i> SID</span>
         <span><i style="background:#0891b2;border-style:dashed;"></i> STAR</span>
         <span><i style="background:#db2777;"></i> Percée</span>
-        <span><i style="background:#0369a1;"></i> Airways IFR</span>
+        <span><i style="background:#f97316;"></i> Trace GNSS</span>
         <span style="margin-left:auto;display:flex;gap:8px;align-items:center;">
-          <a href="${enr6.low}" target="_blank" rel="noopener" style="color:#93c5fd;text-decoration:none;font-weight:700;">📄 PDF SIA ENR 6.1 Inf.</a>
+          <a href="${enr6.low}" target="_blank" rel="noopener" style="color:#93c5fd;text-decoration:none;font-weight:700;">📄 ENR 6.1 Inf.</a>
           <a href="${enr6.high}" target="_blank" rel="noopener" style="color:#c4b5fd;text-decoration:none;font-weight:700;">📄 ENR 6.2 Sup.</a>
         </span>
       </div>
@@ -755,6 +1003,66 @@
       drawIfrAirwaysOverlay(fullMap, fullIfrGroup, dbPoints, true, mapUi.basemap);
       drawNearbyPoints(dbPoints);
     });
+
+    const hudEl = document.getElementById('map-gnss-hud');
+    const gnssBtn = document.getElementById('btn-map-gnss');
+    const preloadBar = document.getElementById('map-preload-bar');
+
+    const updateGnssUi = (snap) => {
+      if (gnssBtn) gnssBtn.classList.toggle('gnss-btn-live', !!(snap && snap.active));
+      if (hudEl) {
+        const visible = !!(snap && (snap.active || snap.status === 'error'));
+        hudEl.classList.toggle('hidden', !visible);
+        hudEl.innerHTML = visible ? renderGnssHudHtml(snap) : '';
+      }
+    };
+
+    if (global.GnssEngine) {
+      global.GnssEngine.setRouteContext(navComputed, focusStage);
+      global.GnssEngine.attachMap(fullMap, updateGnssUi);
+    }
+
+    if (hudEl) {
+      hudEl.addEventListener('click', e => {
+        const b = e.target.closest('[data-gnss-cmd]');
+        if (!b || !global.GnssEngine) return;
+        const c = b.dataset.gnssCmd;
+        if (c === 'follow') global.GnssEngine.toggleFollow();
+        else if (c === 'trace') global.GnssEngine.toggleTrace();
+        else if (c === 'clear-trace') global.GnssEngine.clearTrace();
+        else if (c === 'prev-wp') global.GnssEngine.stepWaypoint(-1);
+        else if (c === 'next-wp') global.GnssEngine.stepWaypoint(1);
+        else if (c === 'clear-dto') global.GnssEngine.clearDirectTo();
+        else if (c === 'stop') global.GnssEngine.stopGnss();
+        else if (c === 'sim') {
+          const s = global.GnssEngine.getSnapshot();
+          if (s.simActive) global.GnssEngine.stopGnss();
+          else global.GnssEngine.startSimulation();
+        } else if (c === 'export-gpx') {
+          const gpx = global.GnssEngine.exportTraceGPX();
+          if (gpx) {
+            const blob = new Blob([gpx], { type: 'application/gpx+xml' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `trace_fennec_${new Date().toISOString().slice(0, 10)}.gpx`;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+          }
+        }
+      });
+    }
+
+    if (preloadBar) {
+      preloadBar.addEventListener('click', e => {
+        if (e.target.closest('[data-preload-cancel]')) {
+          preloadAbort = true;
+          preloadBar.classList.add('hidden');
+        } else if (e.target.closest('[data-preload-close]')) {
+          preloadBar.classList.add('hidden');
+        }
+      });
+    }
 
     const syncBasemapUi = (newId) => {
       mapUi.basemap = newId;
@@ -795,12 +1103,22 @@
         if (cmd === 'close') closeFullMap();
         else if (cmd === 'fit') refreshFullRoutes(navComputed, dbPoints, true);
         else if (cmd === 'france') fullMap.setView([46.2, 2.8], 6);
+        else if (cmd === 'preload') preloadRouteTiles(navComputed, preloadBar);
+        else if (cmd === 'plates') {
+          if (global.ProcPlate) global.ProcPlate.openPlateModal(navComputed, null);
+        } else if (cmd === 'gnss' && global.GnssEngine) {
+          const s = global.GnssEngine.getSnapshot();
+          if (s.active) global.GnssEngine.stopGnss();
+          else global.GnssEngine.startGnss();
+        }
       });
     });
   }
 
   function closeFullMap() {
     mapUi.isOpen = false;
+    preloadAbort = true;
+    if (global.GnssEngine) global.GnssEngine.detachMap();
     const overlay = document.getElementById('map-fullscreen-overlay');
     if (overlay) overlay.classList.add('hidden');
     window.dispatchEvent(new CustomEvent('flightmap-closed'));

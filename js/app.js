@@ -956,7 +956,10 @@
                 </div>
               `}
               <div class="flex-between mt-8" style="margin-top:12px;">
-                <button type="button" class="btn btn-sm btn-primary" data-action="open-full-map" data-stage="${stageKey === 'etape2' ? 2 : 1}">🗺 Voir sur la carte</button>
+                <div class="flex-row" style="gap:6px;">
+                  ${activeDep ? `<button type="button" class="btn btn-sm btn-success" data-action="open-proc-plate" data-key="${stageKey}_dep">📄 Ouvrir la Fiche complète</button>` : ''}
+                  <button type="button" class="btn btn-sm btn-primary" data-action="open-full-map" data-stage="${stageKey === 'etape2' ? 2 : 1}">🗺 Voir sur la carte</button>
+                </div>
                 <button type="button" class="btn btn-sm" data-action="close-modal">Fermer</button>
               </div>
             </div>
@@ -1027,7 +1030,10 @@
               </div>
 
               <div class="flex-between mt-8" style="margin-top:12px;">
-                <button type="button" class="btn btn-sm btn-primary" data-action="open-full-map" data-stage="${stageKey === 'etape2' ? 2 : 1}">🗺 Voir sur la carte</button>
+                <div class="flex-row" style="gap:6px;">
+                  ${activeDep ? `<button type="button" class="btn btn-sm btn-success" data-action="open-proc-plate" data-key="${stageKey}_dep">📄 Ouvrir la Fiche complète</button>` : ''}
+                  <button type="button" class="btn btn-sm btn-primary" data-action="open-full-map" data-stage="${stageKey === 'etape2' ? 2 : 1}">🗺 Voir sur la carte</button>
+                </div>
                 <button type="button" class="btn btn-sm" data-action="close-modal">Fermer</button>
               </div>
             </div>
@@ -1165,6 +1171,22 @@
     const act = btn.dataset.action;
     if (!act) return;
 
+    if (act === 'open-proc-plate') {
+      if (global.ProcPlate) {
+        const models = computeAll();
+        global.ProcPlate.openPlateModal(models.nav, btn.dataset.key || null);
+      }
+      return;
+    }
+    if (act === 'gnss-direct-to') {
+      if (global.GnssEngine) {
+        const lat = Number(btn.dataset.lat), lon = Number(btn.dataset.lon);
+        const code = btn.dataset.code || 'WPT';
+        global.GnssEngine.setDirectTo(code, lat, lon);
+        showToast(`Direct-To activé → ${code}`);
+      }
+      return;
+    }
     if (act === 'open-proc-modal') {
       const stageKey = btn.dataset.stage || 'etape1';
       const role = btn.dataset.role || 'arr';

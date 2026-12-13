@@ -3,7 +3,7 @@
    Met en cache l'application complète + tuiles de cartes consultées en Wi-Fi
    ========================================================================== */
 
-const APP_CACHE = 'log-perfos-app-v13';
+const APP_CACHE = 'log-perfos-app-v14';
 const TILE_CACHE = 'log-perfos-tiles-v1';
 
 const APP_ASSETS = [
@@ -28,6 +28,8 @@ const APP_ASSETS = [
   './js/pdf_export.js',
   './js/nav.js',
   './js/fennec.js',
+  './js/gnss.js',
+  './js/proc_plate.js',
   './js/map.js',
   './js/views_core.js',
   './js/views_extra.js',
@@ -70,7 +72,7 @@ self.addEventListener('fetch', event => {
   if (url.hostname.includes('geopf.fr') || url.hostname.includes('newaydata.com') || url.hostname.includes('openstreetmap.org') || url.hostname.includes('opentopomap.org')) {
     event.respondWith(
       caches.open(TILE_CACHE).then(cache =>
-        cache.match(event.request).then(cached => {
+        cache.match(event.request, { ignoreVary: true }).then(cached => {
           if (cached) return cached;
           return fetch(event.request).then(res => {
             if (res && (res.ok || res.type === 'opaque')) {

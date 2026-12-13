@@ -68,6 +68,7 @@ def build_zip():
         'data/routes.js',
         'data/aircraft.js',
         'data/fennec_curves.js',
+        'data/fpl_logos.js',
         'js/wmm.js',
         'js/airac.js',
         'js/procedures.js',

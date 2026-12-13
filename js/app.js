@@ -26,13 +26,38 @@
 
   function defaultFpl() {
     return {
-      acid: 'FMYR', rules: 'I', flightType: 'M', acType: 'AS55', wake: 'L',
-      equip: 'SDFGRY/S', adep: 'LFMC', eobt: '1300', speed: 'N0110', level: 'A060',
+      adressees: '',
+      filingTime: '',
+      originator: '',
+      specId: '',
+      acid: 'FMYR', rules: 'I', flightType: 'M',
+      acNum: '', acType: 'AS55', wake: 'L',
+      equipA: 'SDFGRY', equipB: 'S',
+      adep: 'LFMC', eobt: '1300', speed: 'N0110', level: 'A060',
       route: 'LUC DCT CUERS DCT OB DCT POMEG DCT MTG DCT LACAZ',
       ades: 'LFMV', eet: '0118', altn1: 'LFMC', altn2: '',
       other: 'PBN/B2D2O2S1 OPR/ALAT RMK/TRAINING',
-      endurance: '0345', pob: '003', pic: '', color: 'VERT ARMEE',
-      struck: { S_P: true, S_D: true, S_J: true, D_D: true, D_C: true }
+      endurance: '0345', pob: '003',
+      dinghyNum: '', dinghyCap: '', dinghyColor: '',
+      color: 'VERT ARMEE', remarks: '', pic: '',
+      filedBy: '', extraSpace: '',
+      struck: { S_P: true, S_D: true, S_J: true, D_D: true, D_C: true, N_N: true }
+    };
+  }
+
+  function blankFpl() {
+    return {
+      adressees: '', filingTime: '', originator: '', specId: '',
+      acid: '', rules: '', flightType: '',
+      acNum: '', acType: '', wake: '',
+      equipA: '', equipB: '',
+      adep: '', eobt: '', speed: '', level: '',
+      route: '', ades: '', eet: '', altn1: '', altn2: '',
+      other: '', endurance: '', pob: '',
+      dinghyNum: '', dinghyCap: '', dinghyColor: '',
+      color: '', remarks: '', pic: '',
+      filedBy: '', extraSpace: '',
+      struck: {}
     };
   }
 
@@ -83,6 +108,15 @@
         }
         if (!merged.etape1.regime) merged.etape1.regime = merged.regime || 'IFR';
         if (!merged.etape2.regime) merged.etape2.regime = merged.regime || 'IFR';
+        // Migrate / complete CERFA 14806*01 FPL fields cleanly
+        const fplDef = defaultFpl();
+        merged.fpl = Object.assign(fplDef, merged.fpl || {});
+        if (!merged.fpl.equipA && merged.fpl.equip) {
+          const eqParts = String(merged.fpl.equip).split('/');
+          merged.fpl.equipA = eqParts[0] || 'SDFGRY';
+          merged.fpl.equipB = eqParts[1] || 'S';
+        }
+        if (!merged.fpl.struck || typeof merged.fpl.struck !== 'object') merged.fpl.struck = {};
         ['cartonIfr1', 'cartonIfr2'].forEach(ck => {
           const cur = merged[ck] || {};
           if (!Array.isArray(cur.visi)) cur.visi = ['', '... +1500m', 'J : 1500m\nN : 3km'];
@@ -1556,12 +1590,16 @@
       const eetStr = String(Math.floor(eetMin / 60)).padStart(2, '0') + String(eetMin % 60).padStart(2, '0');
       const endurMin = state.consoCruise > 0 ? Math.round((s.fuel.f8_totalEmbarque / state.consoCruise) * 60) : 0;
       const endurStr = String(Math.floor(endurMin / 60)).padStart(2, '0') + String(endurMin % 60).padStart(2, '0');
-      state.fpl.acid = (st.callsign || state.fpl.acid || 'FMYR').toUpperCase();
+      state.fpl.acid = (st.callsign || state.fpl.acid || 'FMYR').toUpperCase().slice(0, 7);
       state.fpl.rules = s.regime === 'IFR' ? 'I' : 'V';
+      state.fpl.flightType = state.fpl.flightType || 'M';
       state.fpl.acType = 'AS55';
-      state.fpl.adep = s.dep || '';
-      state.fpl.ades = s.arr || '';
-      state.fpl.altn1 = s.dgmtCode || '';
+      state.fpl.wake = 'L';
+      state.fpl.equipA = state.fpl.equipA || 'SDFGRY';
+      state.fpl.equipB = state.fpl.equipB || 'S';
+      state.fpl.adep = (s.dep || '').slice(0, 4);
+      state.fpl.ades = (s.arr || '').slice(0, 4);
+      state.fpl.altn1 = (s.dgmtCode || '').slice(0, 4);
       state.fpl.speed = 'N' + String(Math.round(st.vp || 110)).padStart(4, '0');
       state.fpl.level = st.climbAlt ? 'A' + String(Math.round(st.climbAlt / 100)).padStart(3, '0') : 'VFR';
       state.fpl.route = midPts.length ? midPts.join(' DCT ') : 'DCT';
@@ -1571,6 +1609,14 @@
       saveState();
       render();
       showToast(`FPL pré-rempli depuis Étape ${stNum} !`);
+      return;
+    }
+    if (act === 'clear-fpl') {
+      if (!confirm('Vider toutes les cases du formulaire FPL (FPL vierge) ?')) return;
+      state.fpl = blankFpl();
+      saveState();
+      render();
+      showToast('Formulaire FPL vidé (prêt pour impression vierge)');
       return;
     }
     if (act === 'open-point-modal') {
@@ -1818,9 +1864,20 @@
         return;
       }
       if (el.dataset.bind && el.type !== 'checkbox') {
+        const rawVal = el.classList.contains('cerfa-char-input') ? el.value.toUpperCase() : el.value;
         const val = el.type === 'number'
-          ? (el.value === '' ? null : Number(el.value))
-          : el.value;
+          ? (rawVal === '' ? null : Number(rawVal))
+          : rawVal;
+        if (el.classList.contains('cerfa-char-input')) {
+          if (el.value !== rawVal) el.value = rawVal;
+          const wrap = el.closest('.cerfa-char-grid');
+          if (wrap) {
+            const spans = wrap.querySelectorAll('.cerfa-char-cells span');
+            for (let i = 0; i < spans.length; i++) {
+              spans[i].textContent = rawVal[i] || '';
+            }
+          }
+        }
         const oldVal = getByPath(state, el.dataset.bind);
         setByPath(state, el.dataset.bind, val);
         cascadePerfoEdit(el.dataset.bind, oldVal, val);

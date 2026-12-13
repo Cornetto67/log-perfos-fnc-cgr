@@ -419,6 +419,12 @@
     // Active IFR Procedures — 3 distinct visual styles: SID (violet), STAR (cyan), Percée IAP (magenta solid)
     const procs = navStage && navStage.procedures;
     if (opts.showProcs !== false && procs) {
+      const routeCodes = new Set([
+        ...mainPts.map(p => String(p.code || '').toUpperCase()),
+        ...dgmtPts.map(p => String(p.code || '').toUpperCase())
+      ]);
+      const procLabeled = new Set();
+
       if (procs.starToIapLink && procs.starToIapLink.length === 2) {
         L.polyline(procs.starToIapLink, {
           color: '#9333ea', weight: interactive ? 2.2 : 1.5, opacity: 0.78, dashArray: '4 6', interactive: false
@@ -426,10 +432,10 @@
       }
 
       [
-        { item: procs.dep, col: '#7c3aed', dash: '10 5', tag: 'SID' },
-        { item: procs.star, col: '#0891b2', dash: '12 5', tag: 'STAR' },
-        { item: procs.iap, col: '#db2777', dash: null, tag: 'PERCÉE' }
-      ].forEach(({ item, col, dash, tag }) => {
+        { item: procs.dep, col: '#7c3aed', dash: '10 5', tag: 'SID', cls: 'map-proc-sid' },
+        { item: procs.star, col: '#0891b2', dash: '12 5', tag: 'STAR', cls: 'map-proc-star' },
+        { item: procs.iap, col: '#db2777', dash: null, tag: 'PERCÉE', cls: 'map-proc-iap' }
+      ].forEach(({ item, col, dash, tag, cls }) => {
         if (!item) return;
         if (item.mainLatLngs && item.mainLatLngs.length >= 2) {
           L.polyline(item.mainLatLngs, { color: '#ffffff', weight: interactive ? 6.5 : 4.2, opacity: 0.82, interactive: false }).addTo(grp);
@@ -453,13 +459,30 @@
           }).addTo(grp);
         }
         if (item.markers && item.markers.length) {
+          let lblIdx = 0;
           item.markers.forEach(mk => {
             const pm = L.circleMarker([mk.lat, mk.lon], {
-              radius: interactive ? 4.5 : 2.8, color: '#ffffff', weight: 1.5, fillColor: col, fillOpacity: 1
+              radius: interactive ? 4.8 : 2.8, color: '#ffffff', weight: 1.5, fillColor: col, fillOpacity: 1
             }).addTo(grp);
             if (interactive) {
-              const tipTxt = mk.altStr ? `${mk.code} (${mk.altStr})` : mk.code;
-              pm.bindTooltip(tipTxt, { permanent: false, direction: 'right', offset: [6, 0], className: 'map-proc-tip' });
+              const codeUp = String(mk.code || '').toUpperCase();
+              const alreadyOnRoute = routeCodes.has(codeUp);
+              const alreadyProcLabeled = procLabeled.has(codeUp);
+              if (codeUp && !alreadyOnRoute && !alreadyProcLabeled) {
+                procLabeled.add(codeUp);
+                const dir = (lblIdx % 2 === 0) ? 'right' : 'left';
+                const off = (dir === 'right') ? [7, 0] : [-7, 0];
+                lblIdx++;
+                const lblHtml = mk.altStr
+                  ? `${mk.code} <span class="map-proc-alt">${mk.altStr}</span>`
+                  : mk.code;
+                pm.bindTooltip(lblHtml, {
+                  permanent: true,
+                  direction: dir,
+                  offset: off,
+                  className: `map-proc-tip ${cls}`
+                });
+              }
               pm.bindPopup(`
                 <div style="font-size:12px;line-height:1.35;">
                   <strong style="color:${col};">${mk.code}</strong> <span style="color:#64748b;">(${mk.roleTag} • ${item.proc.n})</span><br>

@@ -1087,66 +1087,538 @@ body.night-mode .perfo-tbl-fixed tbody tr.perfo-bilan-hl td {
   color: var(--text);
 }
 
-/* ---------- FPL CERFA 14806*01 Official Form Styling ---------- */
-.fpl-sheet {
-  background: var(--surface);
-  border: 2px solid var(--text);
-  border-radius: 6px;
-  padding: 12px;
+/* ---------- Official CERFA N° 14806*01 Flight Plan Form (Exact Excel FPL 1) ---------- */
+.cerfa-sheet {
+  max-width: 860px;
+  margin: 0 auto;
+  background: #efefef;
+  color: #111111;
+  border: 2px solid #111111;
+  box-shadow: var(--shadow);
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 11px;
+  line-height: 1.2;
 }
-.fpl-title {
-  text-align: center;
-  border-bottom: 2px solid var(--text);
-  padding-bottom: 8px;
-  margin-bottom: 10px;
+body.night-mode .cerfa-sheet {
+  background: #172030;
+  color: #e2e8f0;
+  border-color: #64748b;
 }
-.fpl-title h2 { margin: 0; font-size: 16px; letter-spacing: 0.6px; }
-.fpl-title p { margin: 2px 0 0; font-size: 11px; color: var(--text-muted); }
 
-.fpl-row {
+.cerfa-header {
   display: grid;
+  grid-template-columns: 185px 1fr 120px;
+  align-items: center;
   gap: 8px;
-  margin-bottom: 8px;
+  background: #ffffff;
+  border-bottom: 2px solid #111111;
+  padding: 8px 12px;
 }
-.fpl-field {
-  border: 1px solid var(--border-strong);
-  border-radius: 5px;
-  padding: 6px 8px;
-  background: var(--surface-alt);
+body.night-mode .cerfa-header {
+  background: #0f172a;
+  border-bottom-color: #64748b;
 }
-.fpl-field label {
+.cerfa-hdr-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cerfa-logo-rf {
+  height: 44px;
+  width: auto;
   display: block;
-  font-size: 10px;
+}
+.cerfa-ministry {
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #111;
+}
+body.night-mode .cerfa-ministry { color: #e2e8f0; }
+.cerfa-hdr-center { text-align: center; }
+.cerfa-main-title {
+  font-size: 15px;
   font-weight: 800;
-  color: var(--text-muted);
-  text-transform: uppercase;
+  color: #111;
+}
+.cerfa-sub-title {
+  font-size: 10.5px;
+  color: #222;
+  margin-top: 2px;
+}
+body.night-mode .cerfa-main-title,
+body.night-mode .cerfa-sub-title { color: #f1f5f9; }
+.cerfa-hdr-right {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.cerfa-logo-cerfa {
+  height: 28px;
+  width: auto;
+  display: block;
+}
+.cerfa-num {
+  font-size: 10.5px;
+  font-weight: 800;
+  margin-top: 2px;
+  color: #111;
+}
+body.night-mode .cerfa-num { color: #f1f5f9; }
+
+.cerfa-block {
+  border-bottom: 1.5px solid #111111;
+  padding: 5px 10px 7px;
+}
+.cerfa-cell {
+  padding: 5px 9px 7px;
+}
+body.night-mode .cerfa-block,
+body.night-mode .cerfa-cell { border-color: #64748b; }
+
+.cerfa-lbl {
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.1px;
+  color: #111111;
+  margin-bottom: 3px;
+}
+.cerfa-lbl strong {
+  font-size: 10px;
+  font-weight: 900;
+  margin-right: 3px;
+}
+.cerfa-lbl em {
+  font-style: normal;
+  font-weight: 500;
+}
+.cerfa-sub-lbl {
+  font-size: 8px;
+  font-weight: 700;
+  text-align: center;
+  margin-bottom: 2px;
+}
+.cerfa-sub-lbl em { font-style: normal; font-weight: 500; }
+body.night-mode .cerfa-lbl,
+body.night-mode .cerfa-sub-lbl,
+body.night-mode .cerfa-micro { color: #cbd5e1; }
+
+.cerfa-sym {
+  font-family: "Times New Roman", Georgia, serif;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+  color: #111;
+  white-space: nowrap;
+  user-select: none;
+}
+.cerfa-sym-lg {
+  font-size: 18px;
+  margin-top: 6px;
+}
+body.night-mode .cerfa-sym { color: #f1f5f9; }
+
+.cerfa-inline {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* Individual Character Box Grid (Authentic CERFA squares + seamless iPad input) */
+.cerfa-char-grid {
+  position: relative;
+  display: inline-block;
+  height: 28px;
+  width: calc(var(--n) * 26px);
+  max-width: 100%;
+  background: #ffffff;
+  border: 1.25px solid #111111;
+  flex-shrink: 0;
+}
+.cerfa-char-grid:focus-within {
+  outline: 2px solid #2563eb;
+  outline-offset: 1px;
+  z-index: 2;
+}
+body.night-mode .cerfa-char-grid {
+  background: #0b1220;
+  border-color: #94a3b8;
+}
+.cerfa-char-cells {
+  display: grid;
+  grid-template-columns: repeat(var(--n), 1fr);
+  height: 100%;
+  width: 100%;
+  pointer-events: none;
+}
+.cerfa-char-cells span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 800;
+  color: #0f172a;
+  border-right: 1px solid #111111;
+}
+.cerfa-char-cells span:last-child { border-right: none; }
+body.night-mode .cerfa-char-cells span {
+  color: #f8fafc;
+  border-right-color: #64748b;
+}
+.cerfa-char-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: transparent;
+  color: transparent;
+  caret-color: #2563eb;
+  font-family: var(--font-mono);
+  font-size: 16px;
+  padding: 0 4px;
+  outline: none;
+  z-index: 1;
+}
+.cerfa-char-input::selection { background: rgba(37, 99, 235, 0.25); color: transparent; }
+
+/* Single-line white inputs & ruled multi-line textareas */
+.cerfa-line-inp {
+  width: 100%;
+  min-width: 60px;
+  height: 26px;
+  background: #ffffff;
+  border: 1.25px solid #111111;
+  padding: 2px 7px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+  outline: none;
+}
+.cerfa-line-inp:focus,
+.cerfa-ruled-ta:focus,
+.cerfa-box-ta:focus,
+.cerfa-foot-ta:focus {
+  outline: 2px solid #2563eb;
+  outline-offset: -1px;
+}
+.cerfa-box-ta {
+  width: 100%;
+  background: #ffffff;
+  border: 1.25px solid #111111;
+  padding: 4px 7px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+  resize: none;
+  line-height: 1.35;
+}
+.cerfa-ruled-wrap,
+.cerfa-addr-wrap {
+  position: relative;
+}
+.cerfa-ruled-ta {
+  width: 100%;
+  display: block;
+  border: 1.25px solid #111111;
+  background-color: #ffffff;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 23px,
+    #111111 23px,
+    #111111 24px
+  );
+  line-height: 24px;
+  padding: 0 48px 0 7px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+  resize: none;
+  overflow: hidden;
+}
+.cerfa-end-sym {
+  position: absolute;
+  right: 6px;
+  bottom: 3px;
+  background: #efefef;
+  padding: 0 4px;
+  font-size: 14px;
+}
+body.night-mode .cerfa-line-inp,
+body.night-mode .cerfa-box-ta,
+body.night-mode .cerfa-foot-ta {
+  background: #0b1220;
+  color: #f8fafc;
+  border-color: #94a3b8;
+}
+body.night-mode .cerfa-ruled-ta {
+  background-color: #0b1220;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 23px,
+    #475569 23px,
+    #475569 24px
+  );
+  color: #f8fafc;
+  border-color: #94a3b8;
+}
+body.night-mode .cerfa-end-sym { background: #172030; }
+
+/* AFTN Top Section */
+.cerfa-aftn-top {
+  display: grid;
+  grid-template-columns: 125px 1fr;
+  gap: 8px;
+  align-items: start;
+  margin-bottom: 6px;
+}
+.cerfa-telex-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+.cerfa-aftn-mid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-end;
+  margin-bottom: 6px;
+}
+.cerfa-aftn-spec { margin-top: 2px; }
+
+/* Items 3, 7, 8 */
+.cerfa-row-378 {
+  display: grid;
+  grid-template-columns: 165px 1fr 250px;
+  border-bottom: 1.5px solid #111111;
+}
+.cerfa-row-378 > .cerfa-cell { border-right: 1.5px solid #111111; }
+.cerfa-row-378 > .cerfa-cell:last-child { border-right: none; }
+.cerfa-item8-cols {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+/* Split Items 9 + 13 (Left) & Item 10 (Right) */
+.cerfa-split-91013 {
+  display: grid;
+  grid-template-columns: 1.75fr 1fr;
+  border-bottom: 1.5px solid #111111;
+}
+.cerfa-left-913 {
+  display: flex;
+  flex-direction: column;
+  border-right: 1.5px solid #111111;
+}
+.cerfa-item9 { border-bottom: 1.5px solid #111111; }
+.cerfa-item9-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+}
+.cerfa-item13-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  align-items: flex-end;
+}
+.cerfa-item10 {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+}
+.cerfa-10-sub { display: flex; flex-direction: column; gap: 2px; }
+.cerfa-sub-tag { font-size: 8.5px; font-weight: 800; padding-left: 18px; }
+
+/* Item 15 */
+.cerfa-15-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+  margin-bottom: 4px;
+}
+.cerfa-15-route-hdr { flex: 1; min-width: 120px; }
+
+/* Item 16 */
+.cerfa-16-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+.cerfa-hrmin-row {
+  display: flex;
+  justify-content: space-around;
+  width: 104px;
+  font-size: 8px;
+  font-weight: 700;
+  margin-bottom: 1px;
+}
+.cerfa-altn-pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+}
+
+/* Item 18 */
+.cerfa-18-hdr {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   margin-bottom: 3px;
 }
 
-.fpl-strike-group {
+/* Item 19 Banner & Rows */
+.cerfa-item19-banner {
+  border-bottom: 1.5px solid #111111;
+  padding: 4px 10px;
+  background: #e5e7eb;
+}
+body.night-mode .cerfa-item19-banner { background: #1e293b; border-color: #64748b; }
+.cerfa-item19-banner .cerfa-lbl { margin-bottom: 1px; }
+
+.cerfa-19-row1 {
+  display: grid;
+  grid-template-columns: 1.05fr 0.9fr 1.25fr;
+  border-bottom: 1.5px solid #111111;
+}
+.cerfa-19-row1 > .cerfa-cell { border-right: 1.5px solid #111111; }
+.cerfa-19-row1 > .cerfa-cell:last-child { border-right: none; }
+
+.cerfa-19-row2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-bottom: 1.5px solid #111111;
+}
+.cerfa-19-row2 > .cerfa-cell:first-child { border-right: 1.5px solid #111111; }
+
+.cerfa-strike-line {
+  display: flex;
+  align-items: flex-end;
+  gap: 7px;
+  margin-top: 4px;
+  flex-wrap: wrap;
+}
+.cerfa-strike-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.cerfa-micro {
+  font-size: 7.5px;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.1;
+  color: #111;
+}
+.cerfa-micro em { font-style: normal; font-weight: 500; }
+
+/* Authentic CERFA Square Cross-Out Box */
+.cerfa-strike-box {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: #ffffff;
+  border: 1.5px solid #111111;
+  border-radius: 0;
+  font-family: "Times New Roman", Georgia, serif;
+  font-size: 16px;
+  font-weight: 800;
+  color: #111111;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  overflow: hidden;
+  transition: background 0.1s;
+}
+.cerfa-strike-box:hover { background: #eff6ff; }
+body.night-mode .cerfa-strike-box {
+  background: #0b1220;
+  color: #f8fafc;
+  border-color: #94a3b8;
+}
+.cerfa-strike-box.struck {
+  background: #f8fafc;
+  color: #64748b;
+}
+.cerfa-strike-box.struck::before,
+.cerfa-strike-box.struck::after {
+  content: '';
+  position: absolute;
+  left: -4px;
+  right: -4px;
+  top: 50%;
+  height: 2.2px;
+  background: #dc2626;
+  pointer-events: none;
+}
+.cerfa-strike-box.struck::before { transform: translateY(-50%) rotate(45deg); }
+.cerfa-strike-box.struck::after { transform: translateY(-50%) rotate(-45deg); }
+
+.cerfa-dinghies-grid {
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.cerfa-19-lines {
+  display: flex;
+  flex-direction: column;
   gap: 6px;
 }
-.fpl-strike-btn {
-  min-width: 44px;
-  min-height: 38px;
-  padding: 4px 10px;
-  border-radius: 6px;
-  border: 1.5px solid var(--border-strong);
-  background: var(--ok-bg);
-  color: var(--ok-text);
-  font-weight: 800;
-  font-size: 13px;
-  position: relative;
+.cerfa-indent-lbl { padding-left: 52px; }
+.cerfa-prefix-w { min-width: 44px; text-align: right; }
+
+/* Footer */
+.cerfa-footer {
+  display: grid;
+  grid-template-columns: 0.9fr 1.3fr;
 }
-.fpl-strike-btn.struck {
-  background: var(--surface);
-  color: var(--text-soft);
-  text-decoration: line-through;
-  text-decoration-thickness: 2.5px;
-  text-decoration-color: #dc2626;
-  opacity: 0.65;
+.cerfa-foot-left { border-right: 1.5px solid #111111; }
+.cerfa-foot-ta {
+  width: 100%;
+  background: #ffffff;
+  border: 1px solid #94a3b8;
+  padding: 4px 6px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: #0f172a;
+  resize: none;
+}
+
+@media (max-width: 780px) {
+  .cerfa-header { grid-template-columns: 1fr; text-align: center; }
+  .cerfa-hdr-left { justify-content: center; }
+  .cerfa-row-378,
+  .cerfa-split-91013,
+  .cerfa-19-row1,
+  .cerfa-19-row2,
+  .cerfa-footer,
+  .cerfa-aftn-top { grid-template-columns: 1fr; }
+  .cerfa-row-378 > .cerfa-cell,
+  .cerfa-left-913,
+  .cerfa-19-row1 > .cerfa-cell,
+  .cerfa-19-row2 > .cerfa-cell:first-child,
+  .cerfa-foot-left { border-right: none; border-bottom: 1.5px solid #111111; }
 }
 
 /* ---------- Modal ---------- */
@@ -1835,14 +2307,27 @@ body.night-mode .sg-cell.sg-hdr {
   border-bottom: 1px solid var(--border);
 }
 .map-proc-tip {
-  background: rgba(134, 25, 143, 0.92);
-  color: #fff;
-  border: 1px solid #f0abfc;
+  background: rgba(255, 255, 255, 0.94);
+  color: #111827;
+  border: 1.5px solid #be185d;
   border-radius: 4px;
+  font-family: var(--font-mono);
   font-size: 10px;
-  font-weight: 700;
+  font-weight: 800;
   padding: 1px 5px;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+  line-height: 1.2;
+  white-space: nowrap;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.32);
+}
+.map-proc-tip::before { display: none; }
+.map-proc-tip.map-proc-sid { border-color: #7c3aed; color: #5b21b6; }
+.map-proc-tip.map-proc-star { border-color: #0891b2; color: #0e7490; }
+.map-proc-tip.map-proc-iap { border-color: #db2777; color: #9d174d; }
+.map-proc-alt {
+  font-weight: 600;
+  font-size: 9px;
+  opacity: 0.82;
+  margin-left: 2px;
 }
 
 

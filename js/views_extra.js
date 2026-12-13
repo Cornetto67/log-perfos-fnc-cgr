@@ -479,98 +479,413 @@
   }
 
   // =========================================================================
-  // 4. PLAN DE VOL (FPL — CERFA N° 14806*01)
+  // 4. PLAN DE VOL (FPL — FORMULAIRE OFFICIEL CERFA N° 14806*01 FIDÈLE EXCEL)
   // =========================================================================
   function renderFplView(state) {
-    const fpl = state.fpl;
-    const strikeBtn = (group, code, title) => {
+    const fpl = state.fpl || {};
+    const logos = global.FPL_LOGOS || {};
+
+    // Render N authentic individual white character boxes backed by one touch-friendly input
+    const charGrid = (bind, val, n, ariaLbl, extraCls = '') => {
+      const s = String(val == null ? '' : val).toUpperCase().slice(0, n);
+      let cells = '';
+      for (let i = 0; i < n; i++) cells += `<span>${esc(s[i] || '')}</span>`;
+      return `<div class="cerfa-char-grid ${extraCls}" style="--n:${n};">
+        <div class="cerfa-char-cells" aria-hidden="true">${cells}</div>
+        <input type="text" class="cerfa-char-input upper" maxlength="${n}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"
+          data-bind="${bind}" value="${esc(s)}" aria-label="${esc(ariaLbl)}">
+      </div>`;
+    };
+
+    // Authentic CERFA Item 19 clickable square letter box (click to strike out with diagonal X)
+    const strikeBox = (group, code, title) => {
       const struck = !!(fpl.struck && fpl.struck[group + '_' + code]);
-      return `<button type="button" class="fpl-strike-btn ${struck ? 'struck' : ''}" title="${title}"
+      return `<button type="button" class="cerfa-strike-box ${struck ? 'struck' : ''}" title="${esc(title)} (cliquer pour rayer / dérayer)"
         data-action="toggle-fpl-strike" data-key="${group}_${code}">${code}</button>`;
     };
 
     return `
       <div class="flex-between mb-8 no-print">
         <div class="flex-row">
-          <button class="btn btn-primary" data-action="autofill-fpl" data-stage="1">⚡ Remplir depuis Étape 1</button>
-          <button class="btn" data-action="autofill-fpl" data-stage="2">⚡ Remplir depuis Étape 2</button>
+          <button type="button" class="btn btn-primary" data-action="autofill-fpl" data-stage="1">⚡ Remplir depuis Étape 1</button>
+          <button type="button" class="btn" data-action="autofill-fpl" data-stage="2">⚡ Remplir depuis Étape 2</button>
+          <button type="button" class="btn" data-action="clear-fpl">📝 FPL vierge</button>
         </div>
-        <button class="btn" data-action="print">🖨 Imprimer FPL</button>
+        <div class="flex-row">
+          <button type="button" class="btn btn-success" data-action="open-print-modal">📄 Exporter PDF / Impr.</button>
+        </div>
       </div>
 
-      <div class="fpl-sheet">
-        <div class="fpl-title">
-          <h2>PLAN DE VOL — FLIGHT PLAN (OACI / CERFA N° 14806*01)</h2>
-          <p>Appuyer sur les cases Équipements de secours (item 19) pour les rayer selon la réglementation OACI</p>
+      <div class="cerfa-sheet">
+        <!-- OFFICIAL HEADER (Rows 1-3) -->
+        <div class="cerfa-header">
+          <div class="cerfa-hdr-left">
+            ${logos.marianne ? `<img src="${logos.marianne}" alt="République Française" class="cerfa-logo-rf">` : '<div class="cerfa-rf-fallback">RÉPUBLIQUE FRANÇAISE</div>'}
+            <div class="cerfa-ministry">Ministère chargé<br>de l’aviation civile</div>
+          </div>
+          <div class="cerfa-hdr-center">
+            <div class="cerfa-main-title">Formulaire de plan de vol / Flight plan form</div>
+            <div class="cerfa-sub-title">Arrêté du 8 novembre 2012 (NOR : DEVA1232199A)</div>
+          </div>
+          <div class="cerfa-hdr-right">
+            ${logos.cerfa ? `<img src="${logos.cerfa}" alt="cerfa" class="cerfa-logo-cerfa">` : '<div class="cerfa-oval-fallback">cerfa</div>'}
+            <div class="cerfa-num">N° 14806*01</div>
+          </div>
         </div>
 
-        <div class="fpl-row" style="grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));">
-          <div class="fpl-field"><label>7. Identification aéronef</label><input class="cell-input upper mono" data-bind="fpl.acid" value="${esc(fpl.acid)}"></div>
-          <div class="fpl-field"><label>8. Règles de vol (I/V/Y/Z)</label><input class="cell-input upper center mono" maxlength="1" data-bind="fpl.rules" value="${esc(fpl.rules)}"></div>
-          <div class="fpl-field"><label>Type de vol (M/G/S/N/X)</label><input class="cell-input upper center mono" maxlength="1" data-bind="fpl.flightType" value="${esc(fpl.flightType)}"></div>
-        </div>
-
-        <div class="fpl-row" style="grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));">
-          <div class="fpl-field"><label>9. Nombre / Type aéronef</label><input class="cell-input upper mono" data-bind="fpl.acType" value="${esc(fpl.acType)}"></div>
-          <div class="fpl-field"><label>Turbulence de sillage</label><input class="cell-input upper center mono" maxlength="1" data-bind="fpl.wake" value="${esc(fpl.wake)}"></div>
-          <div class="fpl-field"><label>10. Équipements COM/NAV / SSR</label><input class="cell-input upper mono" data-bind="fpl.equip" value="${esc(fpl.equip)}"></div>
-        </div>
-
-        <div class="fpl-row" style="grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));">
-          <div class="fpl-field"><label>13. Aérodrome de départ</label><input class="cell-input upper mono" maxlength="4" data-bind="fpl.adep" value="${esc(fpl.adep)}"></div>
-          <div class="fpl-field"><label>Heure EOBT (UTC)</label><input class="cell-input mono center" maxlength="4" placeholder="HHMM" data-bind="fpl.eobt" value="${esc(fpl.eobt)}"></div>
-          <div class="fpl-field"><label>15. Vitesse croisière</label><input class="cell-input upper mono" placeholder="N0110" data-bind="fpl.speed" value="${esc(fpl.speed)}"></div>
-          <div class="fpl-field"><label>Niveau croisière</label><input class="cell-input upper mono" placeholder="A060 / F070" data-bind="fpl.level" value="${esc(fpl.level)}"></div>
-        </div>
-
-        <div class="fpl-field mb-8">
-          <label>15. Route (Points / Voies aériennes)</label>
-          <textarea class="cell-input upper mono" rows="2" data-bind="fpl.route">${esc(fpl.route)}</textarea>
-        </div>
-
-        <div class="fpl-row" style="grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));">
-          <div class="fpl-field"><label>16. Aérodrome destination</label><input class="cell-input upper mono" maxlength="4" data-bind="fpl.ades" value="${esc(fpl.ades)}"></div>
-          <div class="fpl-field"><label>Durée totale EET</label><input class="cell-input mono center" maxlength="4" placeholder="HHMM" data-bind="fpl.eet" value="${esc(fpl.eet)}"></div>
-          <div class="fpl-field"><label>Dégagement 1</label><input class="cell-input upper mono" maxlength="4" data-bind="fpl.altn1" value="${esc(fpl.altn1)}"></div>
-          <div class="fpl-field"><label>Dégagement 2</label><input class="cell-input upper mono" maxlength="4" data-bind="fpl.altn2" value="${esc(fpl.altn2)}"></div>
-        </div>
-
-        <div class="fpl-field mb-8">
-          <label>18. Renseignements divers (PBN/ DOF/ OPR/ RMK/)</label>
-          <textarea class="cell-input upper mono" rows="2" data-bind="fpl.other">${esc(fpl.other)}</textarea>
-        </div>
-
-        <div class="fpl-row" style="grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));">
-          <div class="fpl-field"><label>19. Autonomie E/ (HHMM)</label><input class="cell-input mono center" maxlength="4" data-bind="fpl.endurance" value="${esc(fpl.endurance)}"></div>
-          <div class="fpl-field"><label>Personnes à bord P/</label><input class="cell-input mono center" data-bind="fpl.pob" value="${esc(fpl.pob)}"></div>
-          <div class="fpl-field"><label>Commandant de bord C/</label><input class="cell-input upper" data-bind="fpl.pic" value="${esc(fpl.pic)}"></div>
-          <div class="fpl-field"><label>Couleur &amp; Marques A/</label><input class="cell-input upper" data-bind="fpl.color" value="${esc(fpl.color)}"></div>
-        </div>
-
-        <div class="fpl-row" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));">
-          <div class="fpl-field">
-            <label>R/ Radio de secours (rayer si absent)</label>
-            <div class="fpl-strike-group">
-              ${strikeBtn('R', 'U', 'UHF 243.0')} ${strikeBtn('R', 'V', 'VHF 121.5')} ${strikeBtn('R', 'E', 'ELT')}
+        <!-- AFTN HEADER BLOCK (Rows 4-11) -->
+        <div class="cerfa-block cerfa-aftn">
+          <div class="cerfa-aftn-top">
+            <div class="cerfa-prio-col">
+              <div class="cerfa-lbl">PRIORITÉ / <em>Priority</em></div>
+              <div class="cerfa-telex-row">
+                <span class="cerfa-sym">&lt;&lt; = FF</span>
+                <span class="cerfa-sym">→</span>
+              </div>
+            </div>
+            <div class="cerfa-addr-col">
+              <div class="cerfa-lbl">DESTINATAIRES / <em>Adressees</em></div>
+              <div class="cerfa-addr-wrap">
+                <textarea class="cerfa-ruled-ta upper" rows="3" data-bind="fpl.adressees" aria-label="Destinataires AFTN">${esc(fpl.adressees || '')}</textarea>
+                <span class="cerfa-sym cerfa-end-sym">&lt;&lt; =</span>
+              </div>
             </div>
           </div>
-          <div class="fpl-field">
-            <label>S/ Équipement de survie</label>
-            <div class="fpl-strike-group">
-              ${strikeBtn('S', 'S', 'Survie')} ${strikeBtn('S', 'P', 'Polaire')} ${strikeBtn('S', 'D', 'Désert')} ${strikeBtn('S', 'M', 'Maritime')} ${strikeBtn('S', 'J', 'Jungle')}
+
+          <div class="cerfa-aftn-mid">
+            <div class="cerfa-field-grp">
+              <div class="cerfa-lbl">HEURE DE DÉPÔT / <em>Filing time</em></div>
+              <div class="cerfa-inline">
+                ${charGrid('fpl.filingTime', fpl.filingTime, 6, 'Heure de dépôt')}
+                <span class="cerfa-sym">→</span>
+              </div>
+            </div>
+            <div class="cerfa-field-grp">
+              <div class="cerfa-lbl">EXPÉDITEUR / <em>Originator</em></div>
+              <div class="cerfa-inline">
+                ${charGrid('fpl.originator', fpl.originator, 8, 'Expéditeur')}
+                <span class="cerfa-sym">&lt;&lt; =</span>
+              </div>
             </div>
           </div>
-          <div class="fpl-field">
-            <label>J/ Gilets de sauvetage</label>
-            <div class="fpl-strike-group">
-              ${strikeBtn('J', 'J', 'Gilets')} ${strikeBtn('J', 'L', 'Lampe')} ${strikeBtn('J', 'F', 'Fluorescéine')} ${strikeBtn('J', 'U', 'UHF')} ${strikeBtn('J', 'V', 'VHF')}
+
+          <div class="cerfa-aftn-spec">
+            <div class="cerfa-lbl">IDENTIFICATION PRÉCISE DES DESTINATAIRES ET/OU DE L’EXPÉDITEUR / <em>Specific identification of adressees and/or originator</em></div>
+            <input type="text" class="cerfa-line-inp upper" data-bind="fpl.specId" value="${esc(fpl.specId || '')}" aria-label="Identification précise">
+          </div>
+        </div>
+
+        <!-- ITEMS 3, 7, 8 (Rows 12-16) -->
+        <div class="cerfa-row-378">
+          <div class="cerfa-cell cerfa-item3">
+            <div class="cerfa-lbl"><strong>3</strong> TYPE DE MESSAGE<br><em>Message type</em></div>
+            <div class="cerfa-sym cerfa-sym-lg">&lt;&lt; = (FPL</div>
+          </div>
+          <div class="cerfa-cell cerfa-item7">
+            <div class="cerfa-lbl"><strong>7</strong> IDENTIFICATION DE L’AÉRONEF<br><em>Aircraft identification</em></div>
+            <div class="cerfa-inline">
+              <span class="cerfa-sym">―</span>
+              ${charGrid('fpl.acid', fpl.acid, 7, "Identification de l'aéronef")}
             </div>
           </div>
-          <div class="fpl-field">
-            <label>D/ Canots de sauvetage</label>
-            <div class="fpl-strike-group">
-              ${strikeBtn('D', 'D', 'Canots')} ${strikeBtn('D', 'C', 'Couvert')}
+          <div class="cerfa-cell cerfa-item8">
+            <div class="cerfa-item8-cols">
+              <div>
+                <div class="cerfa-lbl"><strong>8</strong> RÈGLES DE VOL<br><em>Flight rules</em></div>
+                <div class="cerfa-inline">
+                  <span class="cerfa-sym">―</span>
+                  ${charGrid('fpl.rules', fpl.rules, 1, 'Règles de vol')}
+                </div>
+              </div>
+              <div>
+                <div class="cerfa-lbl">TYPE DE VOL<br><em>Type of flight</em></div>
+                <div class="cerfa-inline">
+                  ${charGrid('fpl.flightType', fpl.flightType, 1, 'Type de vol')}
+                  <span class="cerfa-sym">&lt;&lt; =</span>
+                </div>
+              </div>
             </div>
+          </div>
+        </div>
+
+        <!-- ITEMS 9, 13 (LEFT) + ITEM 10 (RIGHT SPANNING BOTH ROWS) (Rows 17-27) -->
+        <div class="cerfa-split-91013">
+          <div class="cerfa-left-913">
+            <!-- Item 9 -->
+            <div class="cerfa-cell cerfa-item9">
+              <div class="cerfa-item9-grid">
+                <div>
+                  <div class="cerfa-lbl"><strong>9</strong> NOMBRE<br><em>Number</em></div>
+                  <div class="cerfa-inline">
+                    <span class="cerfa-sym">―</span>
+                    ${charGrid('fpl.acNum', fpl.acNum, 2, "Nombre d'aéronefs")}
+                  </div>
+                </div>
+                <div>
+                  <div class="cerfa-lbl">TYPE D'AÉRONEF<br><em>Type of aircraft</em></div>
+                  <div class="cerfa-inline">
+                    ${charGrid('fpl.acType', fpl.acType, 4, "Type d'aéronef")}
+                  </div>
+                </div>
+                <div>
+                  <div class="cerfa-lbl">CATÉGORIE DE TURBULENCE DE SILLAGE<br><em>Wake turbulence category</em></div>
+                  <div class="cerfa-inline">
+                    <span class="cerfa-sym">/</span>
+                    ${charGrid('fpl.wake', fpl.wake, 1, 'Catégorie de turbulence de sillage')}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Item 13 -->
+            <div class="cerfa-cell cerfa-item13">
+              <div class="cerfa-item13-grid">
+                <div>
+                  <div class="cerfa-lbl"><strong>13</strong> EMPLACEMENT DE DÉPART<br><em>Departure location</em></div>
+                  <div class="cerfa-inline">
+                    <span class="cerfa-sym">―</span>
+                    ${charGrid('fpl.adep', fpl.adep, 4, 'Emplacement de départ')}
+                  </div>
+                </div>
+                <div>
+                  <div class="cerfa-lbl">HEURE<br><em>Time</em></div>
+                  <div class="cerfa-inline">
+                    ${charGrid('fpl.eobt', fpl.eobt, 4, 'Heure EOBT')}
+                    <span class="cerfa-sym">&lt;&lt; =</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Item 10 (10-a & 10-b) -->
+          <div class="cerfa-cell cerfa-item10">
+            <div class="cerfa-lbl"><strong>10</strong> ÉQUIPEMENTS &amp; POSSIBILITÉS<br><em>Equipment &amp; capabilities</em></div>
+            <div class="cerfa-10-sub">
+              <div class="cerfa-sub-tag">10-a</div>
+              <div class="cerfa-inline" style="width:100%;">
+                <span class="cerfa-sym">―</span>
+                <textarea class="cerfa-box-ta upper" rows="2" data-bind="fpl.equipA" aria-label="Équipements 10-a">${esc(fpl.equipA || '')}</textarea>
+              </div>
+            </div>
+            <div class="cerfa-10-sub">
+              <div class="cerfa-sub-tag">10-b</div>
+              <div class="cerfa-inline" style="width:100%;">
+                <span class="cerfa-sym">/</span>
+                <input type="text" class="cerfa-line-inp upper" data-bind="fpl.equipB" value="${esc(fpl.equipB || '')}" aria-label="Équipements 10-b">
+                <span class="cerfa-sym">&lt;&lt; =</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ITEM 15: SPEED, LEVEL, ROUTE (Rows 28-32) -->
+        <div class="cerfa-block cerfa-item15">
+          <div class="cerfa-15-top">
+            <div>
+              <div class="cerfa-lbl"><strong>15</strong> VITESSE CROISIÈRE / <em>Cruising speed</em></div>
+              <div class="cerfa-inline">
+                <span class="cerfa-sym">―</span>
+                ${charGrid('fpl.speed', fpl.speed, 5, 'Vitesse croisière')}
+              </div>
+            </div>
+            <div>
+              <div class="cerfa-lbl">NIVEAU / <em>Level</em></div>
+              <div class="cerfa-inline">
+                ${charGrid('fpl.level', fpl.level, 5, 'Niveau de croisière')}
+                <span class="cerfa-sym">→</span>
+              </div>
+            </div>
+            <div class="cerfa-15-route-hdr">
+              <div class="cerfa-lbl">ROUTE / <em>Route</em></div>
+            </div>
+          </div>
+          <div class="cerfa-ruled-wrap">
+            <textarea class="cerfa-ruled-ta upper" rows="4" data-bind="fpl.route" aria-label="Route">${esc(fpl.route || '')}</textarea>
+            <span class="cerfa-sym cerfa-end-sym">&lt;&lt; =</span>
+          </div>
+        </div>
+
+        <!-- ITEM 16: DESTINATION, TOTAL EET, ALTERNATES (Rows 33-36) -->
+        <div class="cerfa-block cerfa-item16">
+          <div class="cerfa-16-grid">
+            <div>
+              <div class="cerfa-lbl"><strong>16</strong> AÉRODROME DE DESTINATION<br><em>Destination aerodrome</em></div>
+              <div class="cerfa-inline">
+                <span class="cerfa-sym">―</span>
+                ${charGrid('fpl.ades', fpl.ades, 4, 'Aérodrome de destination')}
+              </div>
+            </div>
+            <div>
+              <div class="cerfa-lbl">DURÉE TOTALE ESTIMÉE<br><em>Total EET</em></div>
+              <div class="cerfa-hrmin-row"><span>HR</span><span>MIN</span></div>
+              <div class="cerfa-inline">
+                ${charGrid('fpl.eet', fpl.eet, 4, 'Durée totale estimée EET')}
+                <span class="cerfa-sym">→</span>
+              </div>
+            </div>
+            <div class="cerfa-altn-wrap">
+              <div class="cerfa-lbl">AÉRODROMES DE DÉGAGEMENT À DESTINATION / <em>Destination alternate aerodromes</em></div>
+              <div class="cerfa-altn-pair">
+                <div>
+                  <div class="cerfa-sub-lbl">1er / <em>1st</em></div>
+                  ${charGrid('fpl.altn1', fpl.altn1, 4, '1er dégagement')}
+                </div>
+                <div>
+                  <div class="cerfa-sub-lbl">2ème / <em>2nd</em></div>
+                  <div class="cerfa-inline">
+                    ${charGrid('fpl.altn2', fpl.altn2, 4, '2ème dégagement')}
+                    <span class="cerfa-sym">&lt;&lt; =</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ITEM 18: OTHER INFORMATION (Rows 37-40) -->
+        <div class="cerfa-block cerfa-item18">
+          <div class="cerfa-18-hdr">
+            <div class="cerfa-lbl"><strong>18</strong> RENSEIGNEMENTS DIVERS / <em>Other information</em></div>
+            <span class="cerfa-sym">―</span>
+          </div>
+          <div class="cerfa-ruled-wrap">
+            <textarea class="cerfa-ruled-ta upper" rows="4" data-bind="fpl.other" aria-label="Renseignements divers">${esc(fpl.other || '')}</textarea>
+            <span class="cerfa-sym cerfa-end-sym">)&lt;&lt; =</span>
+          </div>
+        </div>
+
+        <!-- ITEM 19 HEADER BANNER (Rows 41-42) -->
+        <div class="cerfa-item19-banner">
+          <div class="cerfa-lbl"><strong>19</strong> RENSEIGNEMENTS COMPLÉMENTAIRES (À NE PAS TRANSMETTRE DANS LES MESSAGES DE PLAN DE VOL DÉPOSÉ)</div>
+          <div class="cerfa-lbl"><em>Supplementary information (NOT TO BE TRANSMITTED IN FPL MESSAGES)</em></div>
+        </div>
+
+        <!-- ITEM 19 ROW 1: ENDURANCE, POB, EMERGENCY RADIO (Rows 43-46) -->
+        <div class="cerfa-19-row1">
+          <div class="cerfa-cell">
+            <div class="cerfa-lbl">AUTONOMIE / <em>Endurance</em></div>
+            <div class="cerfa-hrmin-row" style="padding-left:42px;"><span>HR</span><span>MIN</span></div>
+            <div class="cerfa-inline">
+              <span class="cerfa-sym">― E /</span>
+              ${charGrid('fpl.endurance', fpl.endurance, 4, 'Autonomie')}
+            </div>
+          </div>
+          <div class="cerfa-cell">
+            <div class="cerfa-lbl">PERSONNES À BORD / <em>Persons on board</em></div>
+            <div class="cerfa-inline" style="margin-top:14px;">
+              <span class="cerfa-sym">→ P /</span>
+              ${charGrid('fpl.pob', fpl.pob, 3, 'Personnes à bord')}
+            </div>
+          </div>
+          <div class="cerfa-cell">
+            <div class="cerfa-lbl">RADIO ET BALISE D'URGENCE / <em>Emergency radio</em></div>
+            <div class="cerfa-strike-line">
+              <span class="cerfa-sym">→</span>
+              ${strikeBox('R', 'R', 'Radio de secours')}
+              <span class="cerfa-sym">/</span>
+              <div class="cerfa-strike-col"><span class="cerfa-micro">UHF</span>${strikeBox('R', 'U', 'UHF 243.0')}</div>
+              <div class="cerfa-strike-col"><span class="cerfa-micro">VHF</span>${strikeBox('R', 'V', 'VHF 121.5')}</div>
+              <div class="cerfa-strike-col"><span class="cerfa-micro">ELT / PLB</span>${strikeBox('R', 'E', 'ELT / PLB')}</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ITEM 19 ROW 2: SURVIVAL EQUIPMENT & JACKETS (Rows 47-51) -->
+        <div class="cerfa-19-row2">
+          <div class="cerfa-cell">
+            <div class="cerfa-lbl">ÉQUIPEMENT DE SURVIE / <em>Survival equipment</em></div>
+            <div class="cerfa-strike-line">
+              <span class="cerfa-sym">→</span>
+              ${strikeBox('S', 'S', 'Équipement de survie')}
+              <span class="cerfa-sym">/</span>
+              <div class="cerfa-strike-col"><span class="cerfa-micro">POLAIRE<br><em>Polar</em></span>${strikeBox('S', 'P', 'Polaire')}</div>
+              <div class="cerfa-strike-col"><span class="cerfa-micro">DÉSERT<br><em>Desert</em></span>${strikeBox('S', 'D', 'Désert')}</div>
+              <div class="cerfa-strike-col"><span class="cerfa-micro">MARITIME<br><em>Maritime</em></span>${strikeBox('S', 'M', 'Maritime')}</div>
+              <div class="cerfa-strike-col"><span class="cerfa-micro">JUNGLE<br><em>Jungle</em></span>${strikeBox('S', 'J', 'Jungle')}</div>
+            </div>
+          </div>
+          <div class="cerfa-cell">
+            <div class="cerfa-lbl">GILETS DE SAUVETAGE / <em>Jackets</em></div>
+            <div class="cerfa-strike-line">
+              <span class="cerfa-sym">→</span>
+              ${strikeBox('J', 'J', 'Gilets de sauvetage')}
+              <span class="cerfa-sym">/</span>
+              <div class="cerfa-strike-col"><span class="cerfa-micro">LAMPES<br><em>Light</em></span>${strikeBox('J', 'L', 'Lampes')}</div>
+              <div class="cerfa-strike-col"><span class="cerfa-micro">FLUORES<br><em>Fluores</em></span>${strikeBox('J', 'F', 'Fluorescéine')}</div>
+              <div class="cerfa-strike-col"><span class="cerfa-micro">&nbsp;<br>UHF</span>${strikeBox('J', 'U', 'Gilets UHF')}</div>
+              <div class="cerfa-strike-col"><span class="cerfa-micro">&nbsp;<br>VHF</span>${strikeBox('J', 'V', 'Gilets VHF')}</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ITEM 19 ROW 3: DINGHIES (Rows 52-54) -->
+        <div class="cerfa-block cerfa-19-dinghies">
+          <div class="cerfa-dinghies-grid">
+            <div class="cerfa-strike-col">
+              <span class="cerfa-micro">CANOTS<br><em>Dinghies</em></span>
+              <div class="cerfa-inline"><span class="cerfa-sym">→</span>${strikeBox('D', 'D', 'Canots de sauvetage')}<span class="cerfa-sym">/</span></div>
+            </div>
+            <div class="cerfa-strike-col">
+              <span class="cerfa-micro">NOMBRE<br><em>Number</em></span>
+              <div class="cerfa-inline">${charGrid('fpl.dinghyNum', fpl.dinghyNum, 2, 'Nombre de canots')}<span class="cerfa-sym">→</span></div>
+            </div>
+            <div class="cerfa-strike-col">
+              <span class="cerfa-micro">CAPACITÉ<br><em>Capacity</em></span>
+              <div class="cerfa-inline">${charGrid('fpl.dinghyCap', fpl.dinghyCap, 3, 'Capacité canots')}<span class="cerfa-sym">→</span></div>
+            </div>
+            <div class="cerfa-strike-col">
+              <span class="cerfa-micro">COUVERTURE<br><em>Cover</em></span>
+              <div class="cerfa-inline">${strikeBox('D', 'C', 'Canots couverts')}<span class="cerfa-sym">→</span></div>
+            </div>
+            <div class="cerfa-strike-col" style="flex:1;min-width:130px;align-items:stretch;">
+              <span class="cerfa-micro" style="text-align:left;">COULEUR / <em>Colour</em></span>
+              <div class="cerfa-inline">
+                <input type="text" class="cerfa-line-inp upper" data-bind="fpl.dinghyColor" value="${esc(fpl.dinghyColor || '')}" aria-label="Couleur des canots">
+                <span class="cerfa-sym">&lt;&lt; =</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ITEM 19 ROWS 4-6: COLOUR, REMARKS (N/), PIC (C/) (Rows 55-61) -->
+        <div class="cerfa-block cerfa-19-lines">
+          <div class="cerfa-19-line-row">
+            <div class="cerfa-lbl cerfa-indent-lbl">COULEUR ET MARQUES DE L'AÉRONEF / <em>Aircraft colour and markings</em></div>
+            <div class="cerfa-inline">
+              <span class="cerfa-sym cerfa-prefix-w">A /</span>
+              <input type="text" class="cerfa-line-inp upper" data-bind="fpl.color" value="${esc(fpl.color || '')}" aria-label="Couleur et marques">
+            </div>
+          </div>
+          <div class="cerfa-19-line-row">
+            <div class="cerfa-lbl cerfa-indent-lbl">REMARQUES / <em>Remarks</em></div>
+            <div class="cerfa-inline">
+              <span class="cerfa-sym">→</span>
+              ${strikeBox('N', 'N', 'Remarques N/')}
+              <span class="cerfa-sym">/</span>
+              <input type="text" class="cerfa-line-inp upper" data-bind="fpl.remarks" value="${esc(fpl.remarks || '')}" aria-label="Remarques">
+              <span class="cerfa-sym">&lt;&lt; =</span>
+            </div>
+          </div>
+          <div class="cerfa-19-line-row">
+            <div class="cerfa-lbl cerfa-indent-lbl">PILOTE COMMANDANT DE BORD / <em>Pilot-in-command</em></div>
+            <div class="cerfa-inline">
+              <span class="cerfa-sym cerfa-prefix-w">C /</span>
+              <input type="text" class="cerfa-line-inp upper" data-bind="fpl.pic" value="${esc(fpl.pic || '')}" aria-label="Pilote commandant de bord">
+              <span class="cerfa-sym">)&lt;&lt; =</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- FOOTER: FILED BY + ADDITIONAL REQUIREMENTS (Rows 62-64) -->
+        <div class="cerfa-footer">
+          <div class="cerfa-cell cerfa-foot-left">
+            <div class="cerfa-lbl">DÉPOSÉ PAR / <em>Filed by</em></div>
+            <textarea class="cerfa-foot-ta upper" rows="2" data-bind="fpl.filedBy" aria-label="Déposé par">${esc(fpl.filedBy || '')}</textarea>
+          </div>
+          <div class="cerfa-cell cerfa-foot-right">
+            <div class="cerfa-lbl">ESPACE RÉSERVÉ À DES FINS SUPPLÉMENTAIRES / <em>Space reserved for additional requirements</em></div>
+            <textarea class="cerfa-foot-ta upper" rows="2" data-bind="fpl.extraSpace" aria-label="Espace réservé">${esc(fpl.extraSpace || '')}</textarea>
           </div>
         </div>
       </div>

@@ -102,6 +102,8 @@
   let vector5Line = null;
   let activeLegLine = null;
   let traceLine = null;
+  let directTargetMarker = null;
+  let directBadgeMarker = null;
   let onUpdateCb = null;
 
   function buildHeliIcon(headingDeg, isSim) {
@@ -201,6 +203,8 @@
     vector5Line = null;
     activeLegLine = null;
     traceLine = null;
+    directTargetMarker = null;
+    directBadgeMarker = null;
 
     // Release auto-follow when user drags the map manually
     map.on('dragstart', () => {
@@ -223,6 +227,8 @@
     vector5Line = null;
     activeLegLine = null;
     traceLine = null;
+    directTargetMarker = null;
+    directBadgeMarker = null;
     onUpdateCb = null;
   }
 
@@ -345,6 +351,31 @@
       traceLine = null;
     }
 
+    if (state.directTo) {
+      const dto = state.directTo;
+      const tIcon = L.divIcon({
+        className: 'gnss-dto-target',
+        iconSize: [22, 22],
+        iconAnchor: [11, 11],
+        html: `<svg viewBox="0 0 22 22" width="22" height="22">
+          <circle cx="11" cy="11" r="8.5" fill="rgba(244,63,94,0.22)" stroke="#e11d48" stroke-width="2.2"/>
+          <polygon points="11,4 16,11 11,18 6,11" fill="#e11d48" stroke="#ffffff" stroke-width="1.3"/>
+        </svg>`
+      });
+      if (!directTargetMarker) {
+        directTargetMarker = L.marker([dto.lat, dto.lon], { icon: tIcon, zIndexOffset: 920 }).addTo(gnssLayer);
+        directTargetMarker.bindTooltip(`D→ ${dto.code}`, {
+          permanent: true, direction: 'top', offset: [0, -10], className: 'gnss-dto-tip'
+        });
+      } else {
+        directTargetMarker.setLatLng([dto.lat, dto.lon]).setIcon(tIcon);
+        directTargetMarker.setTooltipContent(`D→ ${dto.code}`);
+      }
+    } else {
+      if (directTargetMarker) { gnssLayer.removeLayer(directTargetMarker); directTargetMarker = null; }
+      if (directBadgeMarker) { gnssLayer.removeLayer(directBadgeMarker); directBadgeMarker = null; }
+    }
+
     if (!state.fix) return;
     const f = state.fix;
 
@@ -364,18 +395,45 @@
     const tel = computeNavTelemetry();
     if (tel && tel.target) {
       const legCoords = [[f.lat, f.lon], [tel.target.lat, tel.target.lon]];
+      const isDto = !!tel.target.isDirect;
       if (!activeLegLine) {
         activeLegLine = L.polyline(legCoords, {
-          color: tel.target.isDirect ? '#f43f5e' : '#10b981',
-          weight: 2.5, opacity: 0.88, dashArray: '6 6', interactive: false
+          color: isDto ? '#e11d48' : '#10b981',
+          weight: isDto ? 3.5 : 2.5,
+          opacity: 0.94,
+          dashArray: isDto ? '9 6' : '6 6',
+          interactive: false
         }).addTo(gnssLayer);
       } else {
         activeLegLine.setLatLngs(legCoords);
-        activeLegLine.setStyle({ color: tel.target.isDirect ? '#f43f5e' : '#10b981' });
+        activeLegLine.setStyle({
+          color: isDto ? '#e11d48' : '#10b981',
+          weight: isDto ? 3.5 : 2.5,
+          dashArray: isDto ? '9 6' : '6 6'
+        });
       }
-    } else if (activeLegLine) {
-      gnssLayer.removeLayer(activeLegLine);
-      activeLegLine = null;
+
+      if (isDto && tel.brgMag != null && tel.distNm != null) {
+        const midLat = (f.lat + tel.target.lat) / 2;
+        const midLon = (f.lon + tel.target.lon) / 2;
+        const badgeTxt = `D→ ${tel.target.code} · ${String(tel.brgMag).padStart(3, '0')}° · ${tel.distNm.toFixed(1)} Nm${tel.ete !== '—' ? ' · ' + tel.ete : ''}`;
+        const bIcon = L.divIcon({
+          className: 'gnss-dto-badge',
+          html: `<span>${badgeTxt}</span>`,
+          iconSize: null
+        });
+        if (!directBadgeMarker) {
+          directBadgeMarker = L.marker([midLat, midLon], { icon: bIcon, interactive: false, zIndexOffset: 910 }).addTo(gnssLayer);
+        } else {
+          directBadgeMarker.setLatLng([midLat, midLon]).setIcon(bIcon);
+        }
+      } else if (directBadgeMarker) {
+        gnssLayer.removeLayer(directBadgeMarker);
+        directBadgeMarker = null;
+      }
+    } else {
+      if (activeLegLine) { gnssLayer.removeLayer(activeLegLine); activeLegLine = null; }
+      if (directBadgeMarker) { gnssLayer.removeLayer(directBadgeMarker); directBadgeMarker = null; }
     }
 
     // 4. Speed Projection Leader Line (2 min solid + 5 min dashed ahead)
@@ -462,7 +520,7 @@
     releaseWakeLock();
     if (gnssLayer) {
       gnssLayer.clearLayers();
-      heliMarker = accCircle = vector2Line = vector5Line = activeLegLine = traceLine = null;
+      heliMarker = accCircle = vector2Line = vector5Line = activeLegLine = traceLine = directTargetMarker = directBadgeMarker = null;
     }
     notifyUi();
   }
@@ -567,8 +625,30 @@
     const fromLat = state.fix ? state.fix.lat : lat;
     const fromLon = state.fix ? state.fix.lon : lon;
     state.directTo = { code: String(code || 'WPT').toUpperCase(), lat, lon, fromLat, fromLon };
+    if (!state.active) {
+      startGnss();
+    }
     redrawOverlay();
+    if (mapRef && mapRef._loaded) {
+      if (state.fix) {
+        // Show both current position and target if target is currently off-screen
+        if (!mapRef.getBounds().contains([lat, lon])) {
+          state.follow = false;
+          mapRef.fitBounds([[state.fix.lat, state.fix.lon], [lat, lon]], { padding: [55, 55], maxZoom: 10 });
+        }
+      } else {
+        mapRef.setView([lat, lon], Math.max(mapRef.getZoom(), 9), { animate: true });
+      }
+    }
     notifyUi();
+  }
+
+  function bearingDistFrom(lat1, lon1, lat2, lon2) {
+    const distNm = haversineNm(lat1, lon1, lat2, lon2);
+    const brgTrue = initialBearingTrue(lat1, lon1, lat2, lon2);
+    const dec = declinationAt(lat1, lon1);
+    const brgMag = Math.round(norm360(brgTrue - dec)) || 360;
+    return { brgMag, distNm };
   }
 
   function clearDirectTo() {
@@ -628,6 +708,7 @@
     stepWaypoint,
     setDirectTo,
     clearDirectTo,
+    bearingDistFrom,
     exportTraceGPX,
     getSnapshot
   };

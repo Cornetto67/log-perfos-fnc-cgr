@@ -348,7 +348,8 @@
           <div style="font-size:12px;line-height:1.35;">
             <strong>${icao}</strong> — ${p.desc || 'Aérodrome IFR'}<br>
             ${p.alt != null ? `Alt : <b>${p.alt} ft</b> • ` : ''}Procédures IFR : <b>${ifrAds[icao].length}</b>
-            <div style="display:flex;gap:4px;margin-top:5px;">
+            <div style="display:flex;gap:4px;margin-top:5px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm btn-danger" style="min-height:26px;font-size:11px;" data-action="gnss-direct-to" data-code="${icao}" data-lat="${p.lat}" data-lon="${p.lon}">D→ GO TO</button>
               <button type="button" class="btn btn-sm btn-primary" style="min-height:26px;font-size:11px;" data-action="map-add-pt" data-stage="etape1" data-code="${icao}">+ Ét.1</button>
               <button type="button" class="btn btn-sm btn-success" style="min-height:26px;font-size:11px;" data-action="map-add-pt" data-stage="etape2" data-code="${icao}">+ Ét.2</button>
             </div>
@@ -609,7 +610,8 @@
           ${p[1] ? p[1] + '<br>' : ''}
           ${p[5] != null ? 'Alt: <b>' + p[5] + ' ft</b> • ' : ''}Déc: ${p[6] != null ? p[6] + '°' : '—'}
           ${p[7] ? `<br><span style="color:#1d4ed8;font-family:monospace;">${p[7]}${p[8] ? ' / ' + p[8] : ''}</span>` : ''}
-          <div style="display:flex;gap:4px;margin-top:6px;">
+          <div style="display:flex;gap:4px;margin-top:6px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-sm btn-danger" style="min-height:28px;font-size:11px;" data-action="gnss-direct-to" data-code="${p[0]}" data-lat="${lat}" data-lon="${lon}">D→ GO TO</button>
             <button type="button" class="btn btn-sm btn-primary" style="min-height:28px;font-size:11px;" data-action="map-add-pt" data-stage="etape1" data-code="${p[0]}">+ Étape 1</button>
             <button type="button" class="btn btn-sm btn-success" style="min-height:28px;font-size:11px;" data-action="map-add-pt" data-stage="etape2" data-code="${p[0]}">+ Étape 2</button>
           </div>
@@ -856,10 +858,10 @@
   }
 
   function renderGnssHudHtml(snap) {
-    if (!snap || (!snap.active && snap.status === 'off')) return '';
+    if (!snap || (!snap.active && snap.status === 'off' && !snap.directTo)) return '';
     const tel = snap.telemetry;
     const f = tel && tel.fix;
-    const tgt = tel && tel.target;
+    const tgt = (tel && tel.target) || (snap.directTo ? { code: snap.directTo.code, isDirect: true } : null);
 
     let badgeCls = 'gnss-st-acq';
     let badgeTxt = '📡 ACQUISITION GNSS…';
@@ -951,6 +953,7 @@
         </div>
         <div class="flex-row" style="gap:5px;">
           <button type="button" id="btn-map-gnss" class="tb-btn ${gnssSnap && gnssSnap.active ? 'gnss-btn-live' : ''}" data-map-cmd="gnss" style="border-color:#22c55e;" title="Activer le suivi GNSS iPad en temps réel (ou Simulation)">📡 GNSS</button>
+          <button type="button" id="btn-map-goto" class="tb-btn ${gnssSnap && gnssSnap.directTo ? 'goto-btn-active' : ''}" data-map-cmd="goto" style="border-color:#f43f5e;" title="GO TO direct vers n'importe quel point (y compris hors Log ou point libre sur la carte)">D→ GO TO</button>
           <button type="button" class="tb-btn" data-map-cmd="preload" style="border-color:#38bdf8;" title="Pré-charger les tuiles de la carte le long de la route pour le vol hors-ligne">📥 Pré-charger</button>
           <button type="button" class="tb-btn ${activeProcs.length ? 'map-toggle-on' : ''}" data-map-cmd="plates" style="border-color:#f472b6;" title="Afficher la fiche de la procédure insérée (SVG hors-ligne + PDF SIA)">📄 Fiches${activeProcs.length ? ' (' + activeProcs.length + ')' : ''}</button>
           <button type="button" class="tb-btn ${mapUi.showIfrRoutes ? 'map-toggle-on' : ''}" data-map-toggle="showIfrRoutes" style="border-color:#38bdf8;" title="Superposer les 289 Airways IFR SIA sur la carte choisie">✈ Airways</button>
@@ -965,6 +968,17 @@
         </div>
       </div>
       <div id="map-preload-bar" class="tile-preload-bar hidden"></div>
+      <div id="map-goto-panel" class="map-goto-panel hidden">
+        <div class="goto-bar-row">
+          <strong style="color:#fda4af;white-space:nowrap;">D→ GO TO :</strong>
+          <input type="search" id="map-goto-input" class="goto-search-inp" placeholder="Code OACI, balise, point RNAV hors Log (ex: LFLL, AVN, MRM, LFMN)…" autocomplete="off" autocapitalize="characters">
+          <button type="button" id="btn-goto-pick" class="tb-btn" style="border-color:#f43f5e;" title="Toucher n'importe quel endroit sur la carte pour faire un GO TO libre">📍 Pointer sur la carte</button>
+          <button type="button" id="btn-goto-clear" class="tb-btn hidden" style="background:#991b1b;border-color:#ef4444;">✕ Fin GO TO</button>
+          <button type="button" id="btn-goto-close" class="tb-btn">Fermer</button>
+        </div>
+        <div id="map-goto-pick-hint" class="goto-pick-hint hidden">🎯 Touchez n'importe quel endroit de la carte pour lancer un <b>D→ GO TO</b> direct vers ce point GPS libre…</div>
+        <div id="map-goto-results" class="goto-results hidden"></div>
+      </div>
       <div id="map-fs-canvas" class="map-fs-canvas"></div>
       <div id="map-gnss-hud" class="gnss-hud ${gnssSnap && gnssSnap.active ? '' : 'hidden'}">${renderGnssHudHtml(gnssSnap)}</div>
       <div class="map-fs-legend">
@@ -1006,12 +1020,125 @@
 
     const hudEl = document.getElementById('map-gnss-hud');
     const gnssBtn = document.getElementById('btn-map-gnss');
+    const gotoBtn = document.getElementById('btn-map-goto');
     const preloadBar = document.getElementById('map-preload-bar');
+    const gotoPanel = document.getElementById('map-goto-panel');
+    const gotoInput = document.getElementById('map-goto-input');
+    const gotoResults = document.getElementById('map-goto-results');
+    const gotoPickBtn = document.getElementById('btn-goto-pick');
+    const gotoPickHint = document.getElementById('map-goto-pick-hint');
+    const gotoClearBtn = document.getElementById('btn-goto-clear');
+    const gotoCloseBtn = document.getElementById('btn-goto-close');
+    let pickMode = false;
+
+    const setPickMode = (on) => {
+      pickMode = !!on;
+      if (gotoPickBtn) gotoPickBtn.classList.toggle('goto-btn-active', pickMode);
+      if (gotoPickHint) gotoPickHint.classList.toggle('hidden', !pickMode);
+      if (canvas) canvas.classList.toggle('map-pick-cursor', pickMode);
+    };
+
+    const closeGotoPanel = () => {
+      setPickMode(false);
+      if (gotoPanel) gotoPanel.classList.add('hidden');
+      if (gotoResults) { gotoResults.innerHTML = ''; gotoResults.classList.add('hidden'); }
+    };
+
+    const renderGotoMatches = (qRaw) => {
+      if (!gotoResults) return;
+      const q = (qRaw || '').trim().toUpperCase();
+      if (!q) {
+        gotoResults.innerHTML = '';
+        gotoResults.classList.add('hidden');
+        return;
+      }
+      const snap = global.GnssEngine ? global.GnssEngine.getSnapshot() : null;
+      const refLat = (snap && snap.telemetry && snap.telemetry.fix) ? snap.telemetry.fix.lat : fullMap.getCenter().lat;
+      const refLon = (snap && snap.telemetry && snap.telemetry.fix) ? snap.telemetry.fix.lon : fullMap.getCenter().lng;
+
+      const exact = [], prefix = [], substr = [];
+      for (let i = 0; i < dbPoints.length; i++) {
+        const p = dbPoints[i];
+        const lat = p[3], lon = p[4];
+        if (!isValidLatLon(lat, lon)) continue;
+        const code = String(p[0] || '').toUpperCase();
+        const desc = String(p[1] || '').toUpperCase();
+        if (code === q) exact.push(p);
+        else if (code.startsWith(q)) prefix.push(p);
+        else if (code.includes(q) || desc.includes(q)) substr.push(p);
+        if (exact.length + prefix.length + substr.length > 60 && exact.length + prefix.length >= 12) break;
+      }
+
+      const combined = [...exact, ...prefix, ...substr].slice(0, 12).map(p => {
+        const bd = global.GnssEngine ? global.GnssEngine.bearingDistFrom(refLat, refLon, p[3], p[4]) : null;
+        return { p, bd };
+      });
+      if (!exact.length) {
+        combined.sort((a, b) => (a.bd ? a.bd.distNm : 9999) - (b.bd ? b.bd.distNm : 9999));
+      }
+
+      if (!combined.length) {
+        gotoResults.innerHTML = '<div class="goto-empty">Aucun point trouvé dans les 7 327 points — utilisez <b>📍 Pointer sur la carte</b> pour un point GPS libre.</div>';
+        gotoResults.classList.remove('hidden');
+        return;
+      }
+
+      gotoResults.innerHTML = combined.map(({ p, bd }) => `
+        <button type="button" class="goto-item" data-goto-code="${p[0]}" data-goto-lat="${p[3]}" data-goto-lon="${p[4]}">
+          <span class="goto-item-code">${p[0]}</span>
+          <span class="goto-item-type">${p[2] || 'WPT'}</span>
+          <span class="goto-item-desc">${p[1] || ''}</span>
+          <span class="goto-item-meta">${bd ? `${String(bd.brgMag).padStart(3, '0')}° · ${bd.distNm.toFixed(1)} Nm` : ''}</span>
+        </button>
+      `).join('');
+      gotoResults.classList.remove('hidden');
+    };
+
+    if (gotoInput) {
+      gotoInput.addEventListener('input', () => renderGotoMatches(gotoInput.value));
+      gotoInput.addEventListener('keydown', e => {
+        if (e.key === 'Enter') {
+          const first = gotoResults && gotoResults.querySelector('.goto-item');
+          if (first) { e.preventDefault(); first.click(); }
+        } else if (e.key === 'Escape') {
+          closeGotoPanel();
+        }
+      });
+    }
+    if (gotoResults) {
+      gotoResults.addEventListener('click', e => {
+        const item = e.target.closest('.goto-item');
+        if (!item || !global.GnssEngine) return;
+        global.GnssEngine.setDirectTo(item.dataset.gotoCode, Number(item.dataset.gotoLat), Number(item.dataset.gotoLon));
+        closeGotoPanel();
+      });
+    }
+    if (gotoPickBtn) gotoPickBtn.addEventListener('click', () => setPickMode(!pickMode));
+    if (gotoClearBtn) gotoClearBtn.addEventListener('click', () => {
+      if (global.GnssEngine) global.GnssEngine.clearDirectTo();
+      closeGotoPanel();
+    });
+    if (gotoCloseBtn) gotoCloseBtn.addEventListener('click', closeGotoPanel);
+
+    fullMap.on('click', e => {
+      if (!pickMode || !global.GnssEngine) return;
+      const lat = e.latlng.lat, lon = e.latlng.lng;
+      const ns = lat >= 0 ? 'N' : 'S', ew = lon >= 0 ? 'E' : 'W';
+      const label = `GPS ${Math.abs(lat).toFixed(2)}${ns}/${Math.abs(lon).toFixed(2)}${ew}`;
+      global.GnssEngine.setDirectTo(label, lat, lon);
+      closeGotoPanel();
+    });
 
     const updateGnssUi = (snap) => {
       if (gnssBtn) gnssBtn.classList.toggle('gnss-btn-live', !!(snap && snap.active));
+      if (gotoBtn) {
+        const hasDto = !!(snap && snap.directTo);
+        gotoBtn.classList.toggle('goto-btn-active', hasDto);
+        gotoBtn.textContent = hasDto ? `D→ ${snap.directTo.code}` : 'D→ GO TO';
+      }
+      if (gotoClearBtn) gotoClearBtn.classList.toggle('hidden', !(snap && snap.directTo));
       if (hudEl) {
-        const visible = !!(snap && (snap.active || snap.status === 'error'));
+        const visible = !!(snap && (snap.active || snap.status === 'error' || snap.directTo));
         hudEl.classList.toggle('hidden', !visible);
         hudEl.innerHTML = visible ? renderGnssHudHtml(snap) : '';
       }
@@ -1106,6 +1233,18 @@
         else if (cmd === 'preload') preloadRouteTiles(navComputed, preloadBar);
         else if (cmd === 'plates') {
           if (global.ProcPlate) global.ProcPlate.openPlateModal(navComputed, null);
+        } else if (cmd === 'goto') {
+          if (gotoPanel) {
+            const wasHidden = gotoPanel.classList.contains('hidden');
+            gotoPanel.classList.toggle('hidden', !wasHidden);
+            if (wasHidden && gotoInput) {
+              gotoInput.value = '';
+              renderGotoMatches('');
+              setTimeout(() => gotoInput.focus(), 60);
+            } else {
+              setPickMode(false);
+            }
+          }
         } else if (cmd === 'gnss' && global.GnssEngine) {
           const s = global.GnssEngine.getSnapshot();
           if (s.active) global.GnssEngine.stopGnss();
@@ -1124,11 +1263,18 @@
     window.dispatchEvent(new CustomEvent('flightmap-closed'));
   }
 
+  function closeOpenPopup() {
+    if (fullMap) {
+      try { fullMap.closePopup(); } catch (e) { /* ignore */ }
+    }
+  }
+
   global.FlightMap = {
     BASEMAPS,
     mountMiniMap,
     openFullMap,
     closeFullMap,
+    closeOpenPopup,
     refreshFullRoutes,
     mapUi
   };

@@ -1182,8 +1182,9 @@
       if (global.GnssEngine) {
         const lat = Number(btn.dataset.lat), lon = Number(btn.dataset.lon);
         const code = btn.dataset.code || 'WPT';
+        if (global.FlightMap && global.FlightMap.closeOpenPopup) global.FlightMap.closeOpenPopup();
         global.GnssEngine.setDirectTo(code, lat, lon);
-        showToast(`Direct-To activé → ${code}`);
+        showToast(`D→ GO TO activé : ${code}`);
       }
       return;
     }

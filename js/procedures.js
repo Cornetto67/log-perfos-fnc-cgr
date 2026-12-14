@@ -11,8 +11,9 @@
 (function (global) {
   'use strict';
 
-  const IAP_TYPES = new Set(['RNP', 'ILS', 'LOC', 'VOR', 'NDB']);
+  const IAP_TYPES = new Set(['RNP', 'ILS', 'LOC', 'VOR', 'NDB', 'TACAN', 'GCA', 'PAR', 'RNAV', 'VPT']);
   let activeDb = null;
+  let localProcs = []; // Layer 2: Protected MIAC 2 / Military / Custom procedures
 
   function getDb() {
     if (activeDb) return activeDb;
@@ -27,9 +28,27 @@
     if (db && db.ads) activeDb = db;
   }
 
+  function setLocalProcs(list) {
+    localProcs = Array.isArray(list) ? list.filter(p => p && p.id && p.icao) : [];
+  }
+
+  function getLocalProcs() {
+    return localProcs;
+  }
+
+  function getCombinedForAd(icao) {
+    const c = normCode(icao);
+    if (!c) return [];
+    const base = (getDb().ads && getDb().ads[c]) || [];
+    const custom = localProcs.filter(p => normCode(p.icao) === c);
+    if (!custom.length) return base;
+    const seen = new Set(custom.map(p => p.id));
+    return [...custom, ...base.filter(p => !seen.has(p.id))];
+  }
+
   function getMeta() {
     const db = getDb();
-    return db.meta || { total: 0, aerodromes: 0 };
+    return Object.assign({}, db.meta || { total: 0, aerodromes: 0 }, { localCount: localProcs.length });
   }
 
   function normCode(c) {
@@ -37,31 +56,44 @@
   }
 
   function getDepProcedures(icao) {
-    const c = normCode(icao);
-    if (!c) return [];
-    const list = (getDb().ads && getDb().ads[c]) || [];
-    return list.filter(p => p.t === 'SID');
+    return getCombinedForAd(icao).filter(p => p.t === 'SID');
   }
 
   function getStarProcedures(icao) {
-    const c = normCode(icao);
-    if (!c) return [];
-    const list = (getDb().ads && getDb().ads[c]) || [];
-    return list.filter(p => p.t === 'STAR');
+    return getCombinedForAd(icao).filter(p => p.t === 'STAR');
   }
 
   function getIapProcedures(icao) {
-    const c = normCode(icao);
-    if (!c) return [];
-    const list = (getDb().ads && getDb().ads[c]) || [];
-    return list.filter(p => IAP_TYPES.has(p.t));
+    return getCombinedForAd(icao).filter(p => IAP_TYPES.has(p.t));
   }
 
   function findProc(icao, procId) {
+    if (!procId) return null;
     const c = normCode(icao);
-    if (!c || !procId) return null;
-    const list = (getDb().ads && getDb().ads[c]) || [];
-    return list.find(p => p.id === procId) || null;
+    if (c) {
+      const hit = getCombinedForAd(c).find(p => p.id === procId);
+      if (hit) return hit;
+    }
+    return localProcs.find(p => p.id === procId) || null;
+  }
+
+  function computeLegMagDist(lat1, lon1, lat2, lon2) {
+    if (!Number.isFinite(lat1) || !Number.isFinite(lon1) || !Number.isFinite(lat2) || !Number.isFinite(lon2)) {
+      return { mag: null, dist: null };
+    }
+    const dist = Math.round(haversineNm(lat1, lon1, lat2, lon2) * 10) / 10;
+    const toRad = Math.PI / 180;
+    const f1 = lat1 * toRad, f2 = lat2 * toRad, dl = (lon2 - lon1) * toRad;
+    const y = Math.sin(dl) * Math.cos(f2);
+    const x = Math.cos(f1) * Math.sin(f2) - Math.sin(f1) * Math.cos(f2) * Math.cos(dl);
+    let rv = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+    let decl = 0;
+    if (global.WMM2025 && typeof global.WMM2025.declination === 'function') {
+      decl = global.WMM2025.declination((lat1 + lat2) / 2, (lon1 + lon2) / 2);
+    }
+    let rm = Math.round((rv - decl + 360) % 360);
+    if (rm === 0) rm = 360;
+    return { mag: rm, dist };
   }
 
   function haversineNm(lat1, lon1, lat2, lon2) {
@@ -173,15 +205,17 @@
     rawLegs.forEach((lg, i) => {
       const wp = normCode(lg[0]);
       const path = lg[1] || '';
-      const mag = lg[2];
+      let mag = lg[2];
       let dist = lg[3];
       const altMin = lg[4] || '';
       const altMax = lg[5] || '';
       const vert = lg[6] || '';
       const ll = resolveWp(wp, adCode, pointsMap);
 
-      if (dist == null && isValidLL(prevLL) && isValidLL(ll)) {
-        dist = Math.round(haversineNm(prevLL[0], prevLL[1], ll[0], ll[1]) * 10) / 10;
+      if ((dist == null || mag == null) && isValidLL(prevLL) && isValidLL(ll)) {
+        const calc = computeLegMagDist(prevLL[0], prevLL[1], ll[0], ll[1]);
+        if (dist == null) dist = calc.dist;
+        if (mag == null && (i > 0 || role === 'dep')) mag = calc.mag;
       }
       if (typeof dist === 'number' && Number.isFinite(dist)) {
         procNm += dist;
@@ -375,13 +409,18 @@
   }
 
   global.ProcEngine = {
+    IAP_TYPES,
     getDb,
     setDb,
+    setLocalProcs,
+    getLocalProcs,
     getMeta,
     getDepProcedures,
     getStarProcedures,
     getIapProcedures,
     findProc,
+    resolveWp,
+    computeLegMagDist,
     evaluateProcedure,
     computeStageProcedures
   };

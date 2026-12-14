@@ -103,9 +103,10 @@
     return { parsed: JSON.parse(txt), gistUpdatedAt: data.updated_at || '', owner: (data.owner && data.owner.login) || '' };
   }
 
-  // ---- Smart Non-Destructive Merge (preserves friends' own local routes/points!) ----
+  // ---- Smart Non-Destructive Merge (preserves friends' own local routes/points/MIAC2!) ----
   function mergeSharedIntoDb(db, remote, mode = 'merge') {
-    const stats = { routesAdded: 0, routesUpdated: 0, fleetUpdated: 0, localAdded: 0 };
+    const stats = { routesAdded: 0, routesUpdated: 0, fleetUpdated: 0, localAdded: 0, miac2Added: 0 };
+    if (!Array.isArray(db.miac2Procs)) db.miac2Procs = [];
 
     if (mode === 'replace') {
       if (Array.isArray(remote.routes)) {
@@ -123,6 +124,11 @@
       if (Array.isArray(remote.localLayer)) {
         db.localLayer = remote.localLayer;
         stats.localAdded = remote.localLayer.length;
+      }
+      if (Array.isArray(remote.miac2Procs)) {
+        const pdfByProc = new Map(db.miac2Procs.filter(p => p && p.id && p.pdfId).map(p => [p.id, p.pdfId]));
+        db.miac2Procs = remote.miac2Procs.map(rp => Object.assign({}, rp, pdfByProc.has(rp.id) ? { pdfId: pdfByProc.get(rp.id) } : {}));
+        stats.miac2Added = db.miac2Procs.length;
       }
       return stats;
     }
@@ -193,6 +199,28 @@
       });
     }
 
+    // 5. Merge MIAC 2 / Military custom procedure definitions (NEVER PDF binaries; preserves local pdfId!)
+    if (Array.isArray(remote.miac2Procs)) {
+      const mMap = new Map();
+      db.miac2Procs.forEach((p, i) => {
+        if (p && p.id) mMap.set(p.id, i);
+      });
+      remote.miac2Procs.forEach(rp => {
+        if (!rp || !rp.id || !rp.icao) return;
+        const cleanRp = Object.assign({}, rp);
+        delete cleanRp.pdfId;
+        if (mMap.has(rp.id)) {
+          const idx = mMap.get(rp.id);
+          const localPdfId = db.miac2Procs[idx] && db.miac2Procs[idx].pdfId;
+          db.miac2Procs[idx] = Object.assign({}, cleanRp, localPdfId ? { pdfId: localPdfId } : {});
+        } else {
+          db.miac2Procs.push(cleanRp);
+          mMap.set(rp.id, db.miac2Procs.length - 1);
+          stats.miac2Added++;
+        }
+      });
+    }
+
     return stats;
   }
 
@@ -215,7 +243,8 @@
       counts: {
         routes: (parsed.routes || []).length,
         fleet: (parsed.fleet || []).length,
-        local: (parsed.localLayer || []).length
+        local: (parsed.localLayer || []).length,
+        miac2: (parsed.miac2Procs || []).length
       },
       stats
     };
@@ -271,7 +300,12 @@
       routes: db.routes || [],
       aircraft: (db.aircraft || []).filter(a => a && a.name && a.name.toUpperCase().includes('FENNEC')),
       fleet: db.fleet || [],
-      localLayer: db.localLayer || []
+      localLayer: db.localLayer || [],
+      miac2Procs: (db.miac2Procs || []).map(p => {
+        const copy = Object.assign({}, p);
+        delete copy.pdfId;
+        return copy;
+      })
     };
 
     const res = await fetch(`https://api.github.com/gists/${encodeURIComponent(gid)}`, {
@@ -301,7 +335,8 @@
       counts: {
         routes: payloadObj.routes.length,
         fleet: payloadObj.fleet.length,
-        local: payloadObj.localLayer.length
+        local: payloadObj.localLayer.length,
+        miac2: payloadObj.miac2Procs.length
       }
     };
   }

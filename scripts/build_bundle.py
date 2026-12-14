@@ -73,6 +73,7 @@ def build_zip():
         'js/airac.js',
         'js/sync.js',
         'js/procedures.js',
+        'js/miac2.js',
         'js/pdf_export.js',
         'js/nav.js',
         'js/fennec.js',

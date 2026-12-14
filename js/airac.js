@@ -52,6 +52,18 @@
     } catch (e) { return false; }
   }
 
+  async function idbDelete(key) {
+    try {
+      const db = await openIdb();
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction(IDB_STORE, 'readwrite');
+        tx.objectStore(IDB_STORE).delete(key);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => reject(tx.error);
+      });
+    } catch (e) { return false; }
+  }
+
   // ------------------------------------------------------------------
   // AIRAC 28-day cycle math (Reference: AIRAC 2501 = 2025-01-23)
   // ------------------------------------------------------------------
@@ -338,6 +350,7 @@
   global.AiracEngine = {
     idbGet,
     idbSet,
+    idbDelete,
     getCurrentAiracCycle,
     evaluateMetaStatus,
     mergeLayers,

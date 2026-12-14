@@ -250,7 +250,8 @@
   }
 
   let activePlateKey = null;
-  let activeViewMode = 'plate'; // 'plate' | 'pdf'
+  let activeViewMode = 'plate'; // 'plate' | 'local-pdf' | 'pdf'
+  let activeLocalPdfId = null;
 
   function openPlateModal(navComputed, initialKey) {
     const items = collectActiveProcedures(navComputed);
@@ -264,6 +265,24 @@
       activePlateKey = items[0].key;
     }
     activeViewMode = 'plate';
+    activeLocalPdfId = null;
+    renderOverlay(items);
+  }
+
+  function openSingleProc(icao, procId, pointsMap) {
+    if (!global.ProcEngine) return;
+    const raw = global.ProcEngine.findProc(icao, procId);
+    if (!raw) return;
+    const role = raw.t === 'SID' ? 'dep' : (raw.t === 'STAR' ? 'star' : 'iap');
+    const obj = global.ProcEngine.evaluateProcedure(raw.icao || icao, raw.id, pointsMap, role, '');
+    if (!obj) return;
+    const tag = raw.t === 'SID' ? 'SID' : (raw.t === 'STAR' ? 'STAR' : raw.t);
+    const col = raw.t === 'SID' ? '#7c3aed' : (raw.t === 'STAR' ? '#0891b2' : (raw.t === 'TACAN' ? '#b45309' : '#db2777'));
+    const icon = raw.t === 'SID' ? '🛫' : (raw.t === 'STAR' ? '🛬' : '🎯');
+    const items = [{ key: 'single_' + raw.id, stageKey: 'miac2', stLabel: raw.source === 'MIAC2' ? 'MIAC 2' : 'SIA', role, tag, col, icon, obj }];
+    activePlateKey = items[0].key;
+    activeViewMode = 'plate';
+    activeLocalPdfId = null;
     renderOverlay(items);
   }
 
@@ -278,10 +297,22 @@
 
     const cur = items.find(x => x.key === activePlateKey) || items[0];
     const p = cur.obj;
+    const isMiac2 = !!(p.proc && p.proc.source === 'MIAC2');
     const pdfUrl = p.proc && p.proc.u ? p.proc.u : '';
     const eaipAdUrl = pdfUrl && pdfUrl.includes('/Cartes/')
       ? pdfUrl.split('/Cartes/')[0] + `/FR-AD-2.${encodeURIComponent(p.icao)}-fr-FR.html`
       : '';
+
+    // Check locally stored MIAC 2 PDFs (attached to this procedure OR matching terrain ICAO)
+    const linkedPdf = (p.proc && p.proc.pdfId && global.Miac2Manager) ? global.Miac2Manager.getPdfMeta(p.proc.pdfId) : null;
+    const icaoPdfs = global.Miac2Manager ? global.Miac2Manager.getPdfsForIcao(p.icao) : [];
+    const localPdfs = [];
+    if (linkedPdf) localPdfs.push(linkedPdf);
+    icaoPdfs.forEach(pf => { if (!localPdfs.some(x => x.id === pf.id)) localPdfs.push(pf); });
+    const hasLocalPdf = localPdfs.length > 0;
+    const curLocalPdf = localPdfs.find(x => x.id === activeLocalPdfId) || localPdfs[0] || null;
+    if (activeViewMode === 'local-pdf' && !hasLocalPdf) activeViewMode = 'plate';
+    if (activeViewMode === 'pdf' && !pdfUrl) activeViewMode = hasLocalPdf ? 'local-pdf' : 'plate';
 
     const planSvg = renderPlanViewSvg(p, cur.col);
     const profSvg = renderProfileSvg(p, cur.col);
@@ -335,11 +366,13 @@
               ${p.proc.r ? `<span class="plate-rwy">${esc(p.proc.r)}</span>` : ''}
             </div>
             <div class="plate-sub">
-              Longueur procédure : <b>${p.procNm} Nm</b> • Surlongueur Log : <b>+${p.extraNm} Nm</b> • Source : eAIP France SIA
+              Longueur procédure : <b>${p.procNm} Nm</b> • Surlongueur Log : <b>+${p.extraNm} Nm</b> • Source : ${isMiac2 ? '<b>🎖 MIAC 2 / Couche Locale</b>' : 'eAIP France SIA'}
+              ${p.proc && p.proc.notes ? ` • <b>${esc(p.proc.notes)}</b>` : ''}
             </div>
           </div>
           <div class="flex-row" style="gap:6px;">
             <button type="button" class="btn btn-sm btn-success" data-plate-cmd="export-pdf">📄 Exporter Fiche PDF (A5)</button>
+            ${hasLocalPdf ? `<button type="button" class="btn btn-sm" style="background:#b45309;color:#fff;border-color:#b45309;" data-plate-mode="local-pdf">🎖 PDF MIAC 2 (${localPdfs.length})</button>` : ''}
             ${pdfUrl ? `<a href="${esc(pdfUrl)}" target="_blank" rel="noopener" class="btn btn-sm btn-primary">📑 Carte SIA PDF ↗</a>` : ''}
             <button type="button" class="btn btn-sm" style="background:#dc2626;color:#fff;border-color:#dc2626;" data-plate-cmd="close">✕ Fermer</button>
           </div>
@@ -358,17 +391,37 @@
           </div>
         ` : ''}
 
-        <!-- View Mode Switch: Offline Synthetic Plate vs Official SIA PDF Links -->
+        <!-- View Mode Switch: Offline Synthetic Plate vs Local MIAC 2 PDF vs Official SIA PDF Links -->
         <div class="plate-mode-bar">
           <div class="regime-toggle">
             <button type="button" class="${activeViewMode === 'plate' ? 'active' : ''}" data-plate-mode="plate">🧭 Fiche Synthétique (100 % Hors-ligne)</button>
+            ${hasLocalPdf ? `<button type="button" class="${activeViewMode === 'local-pdf' ? 'active' : ''}" data-plate-mode="local-pdf">🎖 PDF MIAC 2 Local (${localPdfs.length} · Hors-ligne)</button>` : ''}
             ${pdfUrl ? `<button type="button" class="${activeViewMode === 'pdf' ? 'active' : ''}" data-plate-mode="pdf">📑 Cartes PDF Officielles SIA (en ligne)</button>` : ''}
           </div>
           <span style="font-size:11px;color:var(--text-muted);">Cliquez sur un point <b>✏</b> dans le tableau pour lire ou corriger ses coordonnées.</span>
         </div>
 
         <div class="plate-body">
-          ${activeViewMode === 'pdf' && pdfUrl ? `
+          ${activeViewMode === 'local-pdf' && curLocalPdf ? `
+            <div style="display:flex;flex-direction:column;height:100%;min-height:460px;gap:8px;">
+              <div class="flex-between" style="flex-wrap:wrap;gap:6px;">
+                <div class="flex-row" style="gap:6px;flex-wrap:wrap;">
+                  ${localPdfs.length > 1 ? `
+                    <select id="plate-local-pdf-sel" class="cell-input" style="min-height:32px;font-size:12px;">
+                      ${localPdfs.map(pf => `<option value="${esc(pf.id)}" ${pf.id === curLocalPdf.id ? 'selected' : ''}>📑 ${esc(pf.name)}</option>`).join('')}
+                    </select>
+                  ` : `<strong style="font-size:12.5px;">📑 ${esc(curLocalPdf.name)}</strong>`}
+                  <span class="pill pill-ok">100 % Hors-ligne (IndexedDB)</span>
+                </div>
+                <div class="flex-row" style="gap:6px;" id="plate-local-pdf-actions">
+                  <span style="font-size:11.5px;color:var(--text-muted);">Chargement du PDF local…</span>
+                </div>
+              </div>
+              <div id="plate-local-pdf-host" style="flex:1;min-height:420px;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:#1e293b;">
+                <div style="padding:24px;text-align:center;color:#cbd5e1;">Chargement de la fiche PDF MIAC 2…</div>
+              </div>
+            </div>
+          ` : activeViewMode === 'pdf' && pdfUrl ? `
             <div class="plate-sia-card">
               <div style="font-size:34px;margin-bottom:6px;">📑</div>
               <h3 style="margin:0 0 6px;">Carte Officielle eAIP SIA — ${esc(p.icao)} (${esc(p.proc.n)})</h3>
@@ -398,7 +451,7 @@
                 ${profSvg ? `<div class="plate-card-lbl" style="margin-top:8px;">Profil vertical indicatif</div>${profSvg}` : ''}
               </div>
               <div class="plate-table-col">
-                <div class="plate-card-lbl">Segments officiels SIA (${(p.legsDetail || []).length} points)</div>
+                <div class="plate-card-lbl">${isMiac2 ? 'Segments MIAC 2 / Couche Locale' : 'Segments officiels SIA'} (${(p.legsDetail || []).length} points)</div>
                 ${legsHtml}
               </div>
             </div>
@@ -409,10 +462,37 @@
 
     overlay.classList.remove('hidden');
 
+    // Async mount local IndexedDB PDF Blob URL if in local-pdf mode
+    if (activeViewMode === 'local-pdf' && curLocalPdf && global.Miac2Manager) {
+      const sel = document.getElementById('plate-local-pdf-sel');
+      if (sel) {
+        sel.onchange = () => {
+          activeLocalPdfId = sel.value;
+          renderOverlay(items);
+        };
+      }
+      global.Miac2Manager.getPdfBlobUrl(curLocalPdf.id).then(blobUrl => {
+        const host = document.getElementById('plate-local-pdf-host');
+        const acts = document.getElementById('plate-local-pdf-actions');
+        if (!host) return;
+        if (!blobUrl) {
+          host.innerHTML = `<div style="padding:28px;text-align:center;color:#fca5a5;">PDF introuvable dans IndexedDB. Réimportez-le dans l'onglet 🎖 MIAC 2.</div>`;
+          return;
+        }
+        if (acts) {
+          acts.innerHTML = `
+            <a href="${blobUrl}" target="_blank" rel="noopener" class="btn btn-sm btn-primary">↗ Plein écran / iPad</a>
+            <a href="${blobUrl}" download="${esc(curLocalPdf.name)}" class="btn btn-sm btn-success">⬇ Télécharger</a>
+          `;
+        }
+        host.innerHTML = `<iframe src="${blobUrl}" title="${esc(curLocalPdf.name)}" class="miac2-pdf-frame"></iframe>`;
+      });
+    }
+
     overlay.onclick = async e => {
-      if (e.target === overlay) { overlay.classList.add('hidden'); return; }
+      if (e.target === overlay) { overlay.classList.add('hidden'); overlay.innerHTML = ''; return; }
       const closeBtn = e.target.closest('[data-plate-cmd="close"]');
-      if (closeBtn) { overlay.classList.add('hidden'); return; }
+      if (closeBtn) { overlay.classList.add('hidden'); overlay.innerHTML = ''; return; }
       const expBtn = e.target.closest('[data-plate-cmd="export-pdf"]');
       if (expBtn && global.PdfExport) {
         expBtn.disabled = true;
@@ -469,6 +549,7 @@
 
   global.ProcPlate = {
     openPlateModal,
+    openSingleProc,
     refreshIfOpen,
     collectActiveProcedures,
     renderPlanViewSvg,

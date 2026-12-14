@@ -139,6 +139,7 @@
     const db = {
       airacLayer: baseAirac,
       localLayer: [],
+      miac2Procs: [],
       airacMeta: baseMeta,
       points: global.AiracEngine ? global.AiracEngine.mergeLayers(baseAirac, []) : baseAirac,
       routes: clone(global.APP_ROUTES || []),
@@ -150,6 +151,7 @@
       if (raw) {
         const saved = JSON.parse(raw);
         if (Array.isArray(saved.localLayer)) db.localLayer = saved.localLayer;
+        if (Array.isArray(saved.miac2Procs)) db.miac2Procs = saved.miac2Procs;
         if (Array.isArray(saved.routes)) db.routes = saved.routes;
         if (Array.isArray(saved.aircraft) && saved.aircraft.length) {
           const fennecOnly = saved.aircraft.filter(a => a && a.name && a.name.toUpperCase().includes('FENNEC'));
@@ -159,6 +161,9 @@
         db.points = global.AiracEngine.mergeLayers(db.airacLayer, db.localLayer);
       }
     } catch (e) { /* ignore */ }
+    if (global.ProcEngine && global.ProcEngine.setLocalProcs) {
+      global.ProcEngine.setLocalProcs(db.miac2Procs);
+    }
     return db;
   }
 
@@ -197,6 +202,16 @@
           changed = true;
         }
       }
+      const savedMiac2 = await global.AiracEngine.idbGet('miac2Procs');
+      if (Array.isArray(savedMiac2) && savedMiac2.length && (!db.miac2Procs || !db.miac2Procs.length)) {
+        db.miac2Procs = savedMiac2;
+        global.ProcEngine.setLocalProcs(db.miac2Procs);
+        changed = true;
+      }
+    }
+    if (global.Miac2Manager && global.Miac2Manager.init) {
+      await global.Miac2Manager.init();
+      changed = true;
     }
     if (changed) {
       db.points = global.AiracEngine.mergeLayers(db.airacLayer, db.localLayer);
@@ -220,6 +235,9 @@
     pointSearch: '',
     pointType: 'ALL',
     pointLayer: 'ALL',
+    miac2Search: '',
+    miac2Type: 'ALL',
+    miac2PdfIcao: 'ALL',
     modal: null
   };
 
@@ -228,17 +246,23 @@
   }
 
   function saveDb() {
+    if (!Array.isArray(db.miac2Procs)) db.miac2Procs = [];
+    if (global.ProcEngine && global.ProcEngine.setLocalProcs) {
+      global.ProcEngine.setLocalProcs(db.miac2Procs);
+    }
     if (global.AiracEngine) {
       db.points = global.AiracEngine.mergeLayers(db.airacLayer, db.localLayer);
       global.AiracEngine.idbSet('airacLayer', db.airacLayer);
       global.AiracEngine.idbSet('localLayer', db.localLayer);
+      global.AiracEngine.idbSet('miac2Procs', db.miac2Procs);
       if (db.airacMeta) global.AiracEngine.idbSet('airacMeta', db.airacMeta);
     }
     ptsIndex = global.NavEngine.buildPointsIndex(db.points);
     try {
-      // Store compact metadata + localLayer + routes/aircraft/fleet in localStorage (AIRAC lives in IndexedDB)
+      // Store compact metadata + localLayer + miac2Procs + routes/aircraft/fleet in localStorage (AIRAC & PDFs live in IndexedDB)
       localStorage.setItem(STORAGE_DB_KEY, JSON.stringify({
         localLayer: db.localLayer,
+        miac2Procs: db.miac2Procs,
         routes: db.routes,
         aircraft: db.aircraft,
         fleet: db.fleet
@@ -407,6 +431,9 @@
         airacCount: db.airacLayer.length,
         localCount: db.localLayer.length
       });
+      case 'miac2': return global.Miac2Manager
+        ? global.Miac2Manager.renderManagerView(db.miac2Procs || [], ui, ptsIndex)
+        : '<div class="card"><div class="card-body">Module MIAC 2 indisponible.</div></div>';
       case 'machines': return global.ViewsExtra.renderMachinesManager(db.aircraft, db.fleet);
       default: return global.ViewsCore.renderLogView(1, state, nav, ui);
     }
@@ -436,6 +463,37 @@
     if ((ui.tab === 'etape1' || ui.tab === 'etape2') && global.FlightMap) {
       const stNum = ui.tab === 'etape1' ? 1 : 2;
       requestAnimationFrame(() => global.FlightMap.mountMiniMap('mini-map-' + ui.tab, models.nav, stNum, db.points));
+    }
+
+    // Bind MIAC 2 Drag-and-Drop PDF zone & inline ICAO edits
+    if (ui.tab === 'miac2' && global.Miac2Manager) {
+      const dz = document.getElementById('miac2-pdf-dropzone');
+      if (dz) {
+        dz.ondragover = e => { e.preventDefault(); dz.classList.add('dragover'); };
+        dz.ondragleave = () => dz.classList.remove('dragover');
+        dz.ondrop = async e => {
+          e.preventDefault();
+          dz.classList.remove('dragover');
+          const files = Array.from((e.dataTransfer && e.dataTransfer.files) || []).filter(f => /\.pdf$/i.test(f.name) || f.type === 'application/pdf');
+          if (!files.length) { showToast('Déposez uniquement des fichiers .pdf MIAC 2'); return; }
+          try {
+            const res = await global.Miac2Manager.importPdfFiles(files, '');
+            render();
+            showToast(`📑 ${res.imported.length} fiche(s) PDF MIAC 2 importée(s) localement (hors-ligne)`);
+          } catch (err) {
+            showToast('Erreur import PDF : ' + (err.message || err));
+          }
+        };
+      }
+      container.querySelectorAll('[data-miac2-pdf-icao]').forEach(inp => {
+        inp.onchange = async () => {
+          const id = inp.dataset.miac2PdfIcao;
+          const val = inp.value.trim().toUpperCase();
+          await global.Miac2Manager.updatePdfMeta(id, { icao: val });
+          render();
+          showToast(`OACI mis à jour : ${val || '—'}`);
+        };
+      });
     }
 
     renderModal();
@@ -756,7 +814,8 @@
           saveDb();
           autoSyncAltitudesFromNav(true);
           saveState();
-          ui.modal = null;
+          const returnMiac2 = ui.modal && ui.modal.returnToMiac2 ? ui.modal.returnToMiac2 : null;
+          ui.modal = returnMiac2;
           render();
           // Immediately redraw open Full-Screen Map & open Procedure Plate!
           const models = computeAll();
@@ -766,7 +825,7 @@
           if (global.ProcPlate && global.ProcPlate.refreshIfOpen) {
             global.ProcPlate.refreshIfOpen(models.nav);
           }
-          showToast(`Point ${code} corrigé (${global.NavEngine.formatDMSPretty(lat, false)} ${global.NavEngine.formatDMSPretty(lon, true)})`);
+          showToast(`Point ${code} enregistré (${global.NavEngine.formatDMSPretty(lat, false)} ${global.NavEngine.formatDMSPretty(lon, true)})`);
         };
       }
     } else if (ui.modal.type === 'print') {
@@ -964,6 +1023,7 @@
             ${procObj.missedLegs.map(ml => `${esc(ml.wp)}${ml.altStr ? ' (' + esc(ml.altStr) + ')' : ''}`).join(' → ')}
           </div>
         ` : ''}
+        ${procObj.proc.pdfId ? `<div style="margin-top:6px;"><button type="button" class="btn btn-sm" style="background:#b45309;color:#fff;border-color:#b45309;" data-action="miac2-open-pdf" data-pdf-id="${esc(procObj.proc.pdfId)}">🎖 Ouvrir PDF MIAC 2 (hors-ligne)</button></div>` : ''}
         ${procObj.proc.u ? `<div style="margin-top:6px;"><a href="${esc(procObj.proc.u)}" target="_blank" rel="noopener" class="btn btn-sm">📄 Carte PDF SIA (si en ligne)</a></div>` : ''}
       `;
 
@@ -978,18 +1038,18 @@
                 <div>
                   <h3 style="margin:0;">🛫 Procédure de Départ (SID)</h3>
                   <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">
-                    <strong>${esc(icao || '—')}</strong>${adDesc ? ' — ' + esc(adDesc) : ''} • Base eAIP SIA 100 % hors-ligne
+                    <strong>${esc(icao || '—')}</strong>${adDesc ? ' — ' + esc(adDesc) : ''} • Base SIA + MIAC 2 100 % hors-ligne
                   </div>
                 </div>
                 <button type="button" class="btn btn-sm" data-action="close-modal">✕</button>
               </div>
               <div style="margin-bottom:10px;">
                 <label style="display:block;font-size:11.5px;font-weight:700;color:var(--text-muted);margin-bottom:4px;">
-                  SID publiées (${depAvail.length}) :
+                  SID disponibles (${depAvail.length}) :
                 </label>
                 <select id="proc-dep-select" class="cell-input" style="font-size:13px;min-height:38px;" ${depAvail.length ? '' : 'disabled'}>
-                  <option value="">${depAvail.length ? 'Aucune — départ direct / saisie manuelle' : 'Aucune SID publiée sur ce terrain (saisie manuelle)'}</option>
-                  ${depAvail.map(p => `<option value="${esc(p.id)}" ${st.depProc === p.id ? 'selected' : ''}>${esc(p.n)}${p.r ? ' • ' + esc(p.r) : ''} (${p.d} Nm)</option>`).join('')}
+                  <option value="">${depAvail.length ? 'Aucune — départ direct / saisie manuelle' : 'Aucune SID publiée sur ce terrain (créez une SID MIAC 2 ci-dessous)'}</option>
+                  ${depAvail.map(p => `<option value="${esc(p.id)}" ${st.depProc === p.id ? 'selected' : ''}>${p.source === 'MIAC2' ? '[MIAC 2] ' : ''}${esc(p.n)}${p.r ? ' • ' + esc(p.r) : ''} (${p.d} Nm)</option>`).join('')}
                 </select>
               </div>
               ${activeDep ? `
@@ -1004,12 +1064,13 @@
                 <div style="padding:12px;border-radius:8px;background:var(--surface-alt);font-size:12.5px;color:var(--text-muted);">
                   ${depAvail.length
                     ? 'Choisissez une SID ci-dessus pour calculer la surlongueur de départ et la tracer en violet sur la carte.'
-                    : 'Aucune SID civile publiée pour ce terrain (terrain militaire ou VFR). La case <strong>dist supp.</strong> reste en saisie manuelle.'}
+                    : 'Aucune SID civile publiée pour ce terrain (terrain militaire ou VFR). Vous pouvez créer une <strong>SID MIAC 2</strong> ci-dessous ou saisir <strong>dist supp.</strong> manuellement.'}
                 </div>
               `}
-              <div class="flex-between mt-8" style="margin-top:12px;">
-                <div class="flex-row" style="gap:6px;">
+              <div class="flex-between mt-8" style="margin-top:12px;flex-wrap:wrap;gap:6px;">
+                <div class="flex-row" style="gap:6px;flex-wrap:wrap;">
                   ${activeDep ? `<button type="button" class="btn btn-sm btn-success" data-action="open-proc-plate" data-key="${stageKey}_dep">📄 Ouvrir la Fiche complète</button>` : ''}
+                  <button type="button" class="btn btn-sm" style="background:#b45309;color:#fff;border-color:#b45309;" data-action="miac2-new-proc" data-icao="${esc(icao)}" data-role="dep">🎖 + Créer SID MIAC 2${icao ? ' (' + esc(icao) + ')' : ''}</button>
                   <button type="button" class="btn btn-sm btn-primary" data-action="open-full-map" data-stage="${stageKey === 'etape2' ? 2 : 1}">🗺 Voir sur la carte</button>
                 </div>
                 <button type="button" class="btn btn-sm" data-action="close-modal">Fermer</button>
@@ -1026,7 +1087,7 @@
           });
         }
       } else {
-        // ARRIVAL MODAL: TWO SEPARATE, INDEPENDENT SECTIONS -> 1) STAR (optional) + 2) PERCÉE (RNP / ILS / VOR / NDB)
+        // ARRIVAL MODAL: TWO SEPARATE, INDEPENDENT SECTIONS -> 1) STAR (optional) + 2) PERCÉE (RNP / ILS / TACAN / VOR / NDB)
         const starAvail = global.ProcEngine ? global.ProcEngine.getStarProcedures(icao) : [];
         const iapAvail = global.ProcEngine ? global.ProcEngine.getIapProcedures(icao) : [];
         const activeStar = nav.procedures ? nav.procedures.star : null;
@@ -1040,7 +1101,7 @@
                 <div>
                   <h3 style="margin:0;">🛬 Arrivée (STAR) &amp; 🎯 Percée — ${esc(icao || '—')}</h3>
                   <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">
-                    ${adDesc ? esc(adDesc) + ' • ' : ''}Choix indépendants : STAR optionnelle + Percée finale (100 % hors-ligne)
+                    ${adDesc ? esc(adDesc) + ' • ' : ''}Choix indépendants : STAR optionnelle + Percée finale SIA / MIAC 2 (100 % hors-ligne)
                   </div>
                 </div>
                 <button type="button" class="btn btn-sm" data-action="close-modal">✕</button>
@@ -1058,32 +1119,33 @@
               <!-- SECTION 1: STAR (OPTIONAL) -->
               <div class="proc-section-box" style="border-left:4px solid #0891b2;">
                 <div class="proc-section-hdr" style="color:#0e7490;">
-                  <span>1. 🛬 Arrivée STAR (optionnelle — ${starAvail.length} publiée${starAvail.length > 1 ? 's' : ''})</span>
+                  <span>1. 🛬 Arrivée STAR (optionnelle — ${starAvail.length} disponible${starAvail.length > 1 ? 's' : ''})</span>
                   ${activeStar ? `<span class="proc-extra-tag proc-tag-star">${activeStar.procNm} Nm</span>` : ''}
                 </div>
                 <select id="proc-star-select" class="cell-input" style="font-size:13px;min-height:36px;" ${starAvail.length ? '' : 'disabled'}>
                   <option value="">${starAvail.length ? 'Aucune — arrivée directe (sans STAR)' : 'Aucune STAR publiée sur ce terrain'}</option>
-                  ${starAvail.map(p => `<option value="${esc(p.id)}" ${st.starProc === p.id ? 'selected' : ''}>${esc(p.n)} (${p.d} Nm)</option>`).join('')}
+                  ${starAvail.map(p => `<option value="${esc(p.id)}" ${st.starProc === p.id ? 'selected' : ''}>${p.source === 'MIAC2' ? '[MIAC 2] ' : ''}${esc(p.n)} (${p.d} Nm)</option>`).join('')}
                 </select>
                 ${activeStar ? renderLegsTable(activeStar, '#0891b2') : ''}
               </div>
 
-              <!-- SECTION 2: PERCÉE / APPROCHE FINALE (RNP / ILS / VOR / NDB) -->
+              <!-- SECTION 2: PERCÉE / APPROCHE FINALE (RNP / ILS / TACAN / VOR / NDB) -->
               <div class="proc-section-box" style="border-left:4px solid #db2777;">
                 <div class="proc-section-hdr" style="color:#be185d;">
-                  <span>2. 🎯 Percée / Approche finale (${iapAvail.length} publiée${iapAvail.length > 1 ? 's' : ''})</span>
+                  <span>2. 🎯 Percée / Approche finale (${iapAvail.length} disponible${iapAvail.length > 1 ? 's' : ''})</span>
                   ${activeIap ? `<span class="proc-extra-tag">${activeIap.procNm} Nm</span>` : ''}
                 </div>
                 <select id="proc-iap-select" class="cell-input" style="font-size:13px;min-height:36px;" ${iapAvail.length ? '' : 'disabled'}>
-                  <option value="">${iapAvail.length ? 'Aucune — saisie manuelle de dist supp.' : 'Aucune percée publiée sur ce terrain (saisie manuelle)'}</option>
-                  ${iapAvail.map(p => `<option value="${esc(p.id)}" ${st.iapProc === p.id ? 'selected' : ''}>[${esc(p.t)}] ${esc(p.n)} (${p.d} Nm)</option>`).join('')}
+                  <option value="">${iapAvail.length ? 'Aucune — saisie manuelle de dist supp.' : 'Aucune percée publiée sur ce terrain (créez une percée MIAC 2 ci-dessous)'}</option>
+                  ${iapAvail.map(p => `<option value="${esc(p.id)}" ${st.iapProc === p.id ? 'selected' : ''}>${p.source === 'MIAC2' ? '[MIAC 2 · ' + esc(p.t) + '] ' : '[' + esc(p.t) + '] '}${esc(p.n)} (${p.d} Nm)</option>`).join('')}
                 </select>
                 ${activeIap ? renderLegsTable(activeIap, '#db2777') : ''}
               </div>
 
-              <div class="flex-between mt-8" style="margin-top:12px;">
-                <div class="flex-row" style="gap:6px;">
-                  ${activeDep ? `<button type="button" class="btn btn-sm btn-success" data-action="open-proc-plate" data-key="${stageKey}_dep">📄 Ouvrir la Fiche complète</button>` : ''}
+              <div class="flex-between mt-8" style="margin-top:12px;flex-wrap:wrap;gap:6px;">
+                <div class="flex-row" style="gap:6px;flex-wrap:wrap;">
+                  ${(activeIap || activeStar) ? `<button type="button" class="btn btn-sm btn-success" data-action="open-proc-plate" data-key="${stageKey}_${activeIap ? 'iap' : 'star'}">📄 Ouvrir la Fiche complète</button>` : ''}
+                  <button type="button" class="btn btn-sm" style="background:#b45309;color:#fff;border-color:#b45309;" data-action="miac2-new-proc" data-icao="${esc(icao)}" data-role="iap">🎖 + Créer Percée MIAC 2${icao ? ' (' + esc(icao) + ')' : ''}</button>
                   <button type="button" class="btn btn-sm btn-primary" data-action="open-full-map" data-stage="${stageKey === 'etape2' ? 2 : 1}">🗺 Voir sur la carte</button>
                 </div>
                 <button type="button" class="btn btn-sm" data-action="close-modal">Fermer</button>
@@ -1165,8 +1227,8 @@
             <!-- 1. BASE COMMUNE ESCADRILLE -->
             <div class="sync-card">
               <div class="sync-card-hdr">
-                <strong>🚁 1. Base Commune Escadrille (Trajets · Flotte Fennec · Points locaux)</strong>
-                <span class="pill pill-info">${db.routes.length} trajets · ${db.fleet.length} Fennec · ${db.localLayer.length} pts</span>
+                <strong>🚁 1. Base Commune Escadrille (Trajets · Flotte Fennec · Points · MIAC 2)</strong>
+                <span class="pill pill-info">${db.routes.length} trajets · ${db.fleet.length} Fennec · ${db.localLayer.length} pts · ${(db.miac2Procs || []).length} MIAC 2</span>
               </div>
               <p class="sync-desc">
                 Partagée entre votre PC, votre iPad et <b>tous vos potes</b> (lecture libre sans aucun compte ni clé).
@@ -1360,6 +1422,118 @@
         ui.modal = { type: 'sync', statusHtml: 'Clé supprimée de cet appareil (mode lecture seule).' };
         renderModal();
       };
+    } else if (ui.modal.type === 'miac2-editor' && global.Miac2Manager) {
+      const draft = ui.modal.draft;
+      root.innerHTML = global.Miac2Manager.renderEditorModal(draft, ptsIndex);
+
+      root.querySelectorAll('[data-miac2-field]').forEach(el => {
+        const f = el.dataset.miac2Field;
+        const syncField = (rerender) => {
+          draft[f] = (f === 'icao' || f === 'r') ? el.value.toUpperCase() : el.value;
+          if (rerender) renderModal();
+        };
+        el.oninput = () => syncField(false);
+        el.onchange = () => syncField(f === 'icao' || f === 't');
+      });
+
+      root.querySelectorAll('[data-miac2-leg]').forEach(el => {
+        const [idxStr, field] = el.dataset.miac2Leg.split('.');
+        const idx = Number(idxStr);
+        el.oninput = () => {
+          draft.legs[idx][field] = (field === 'wp') ? el.value.toUpperCase() : el.value;
+        };
+        el.onchange = () => {
+          draft.legs[idx][field] = (field === 'wp') ? el.value.trim().toUpperCase() : el.value;
+          if (field === 'wp' || field === 'dist') renderModal();
+        };
+      });
+
+      root.querySelectorAll('[data-miac2-api]').forEach(el => {
+        const [idxStr, field] = el.dataset.miac2Api.split('.');
+        const idx = Number(idxStr);
+        el.oninput = () => {
+          draft.missed[idx][field] = (field === 'wp') ? el.value.toUpperCase() : el.value;
+        };
+        el.onchange = () => {
+          draft.missed[idx][field] = (field === 'wp') ? el.value.trim().toUpperCase() : el.value;
+          if (field === 'wp') renderModal();
+        };
+      });
+
+      root.querySelectorAll('[data-miac2-ed]').forEach(btn => {
+        btn.onclick = () => {
+          const cmd = btn.dataset.miac2Ed;
+          const idx = Number(btn.dataset.idx);
+          if (cmd === 'leg-add') {
+            draft.legs.push({ wp: '', path: 'TF', mag: '', dist: '', altMin: '', altMax: '', vert: '' });
+            renderModal();
+          } else if (cmd === 'leg-del') {
+            if (draft.legs.length > 1) draft.legs.splice(idx, 1);
+            renderModal();
+          } else if (cmd === 'leg-up' && idx > 0) {
+            const tmp = draft.legs[idx - 1];
+            draft.legs[idx - 1] = draft.legs[idx];
+            draft.legs[idx] = tmp;
+            renderModal();
+          } else if (cmd === 'leg-down' && idx < draft.legs.length - 1) {
+            const tmp = draft.legs[idx + 1];
+            draft.legs[idx + 1] = draft.legs[idx];
+            draft.legs[idx] = tmp;
+            renderModal();
+          } else if (cmd === 'api-add') {
+            if (!Array.isArray(draft.missed)) draft.missed = [];
+            draft.missed.push({ wp: '', path: 'TF', mag: '', dist: '', altMin: '', altMax: '', vert: '' });
+            renderModal();
+          } else if (cmd === 'api-del') {
+            draft.missed.splice(idx, 1);
+            renderModal();
+          } else if (cmd === 'create-pt') {
+            const code = btn.dataset.code || '';
+            ui.modal = {
+              type: 'point',
+              idx: -1,
+              prefillCode: code,
+              returnToMiac2: { type: 'miac2-editor', draft }
+            };
+            renderModal();
+          } else if (cmd === 'attach-new-pdf') {
+            const inp = document.createElement('input');
+            inp.type = 'file';
+            inp.accept = '.pdf,application/pdf';
+            inp.onchange = async () => {
+              if (!inp.files || !inp.files.length) return;
+              try {
+                const res = await global.Miac2Manager.importPdfFiles(inp.files, draft.icao || '');
+                if (res.imported.length) {
+                  const first = res.imported[0];
+                  draft.pdfId = first.id;
+                  if (!draft.icao && first.icao) draft.icao = first.icao;
+                  if (!draft.r && first.rwy) draft.r = first.rwy;
+                  showToast(`📑 PDF "${first.name}" importé localement et associé !`);
+                  renderModal();
+                }
+              } catch (err) {
+                showToast('Erreur import PDF : ' + (err.message || err));
+              }
+            };
+            inp.click();
+          } else if (cmd === 'save-proc') {
+            try {
+              const procObj = global.Miac2Manager.draftToProc(draft, ptsIndex);
+              if (!Array.isArray(db.miac2Procs)) db.miac2Procs = [];
+              const existIdx = db.miac2Procs.findIndex(p => p && p.id === procObj.id);
+              if (existIdx >= 0) db.miac2Procs[existIdx] = procObj;
+              else db.miac2Procs.unshift(procObj);
+              saveDb();
+              ui.modal = null;
+              render();
+              showToast(`🎖 Procédure MIAC 2 "${procObj.icao} — ${procObj.n}" enregistrée !`);
+            } catch (err) {
+              showToast('⚠ ' + (err.message || err));
+            }
+          }
+        };
+      });
     }
   }
 
@@ -1480,6 +1654,130 @@
       const role = btn.dataset.role || 'arr';
       ui.modal = { type: 'proc', stageKey, role };
       renderModal();
+      return;
+    }
+    if (act === 'miac2-new-proc' && global.Miac2Manager) {
+      const icao = btn.dataset.icao || '';
+      const role = btn.dataset.role || 'iap';
+      ui.modal = {
+        type: 'miac2-editor',
+        draft: global.Miac2Manager.createEmptyDraft({ icao, role })
+      };
+      renderModal();
+      return;
+    }
+    if (act === 'miac2-edit-proc' && global.Miac2Manager) {
+      const proc = (db.miac2Procs || []).find(p => p && p.id === btn.dataset.procId);
+      if (!proc) return;
+      ui.modal = { type: 'miac2-editor', draft: global.Miac2Manager.procToDraft(proc) };
+      renderModal();
+      return;
+    }
+    if (act === 'miac2-dup-proc' && global.Miac2Manager) {
+      const proc = (db.miac2Procs || []).find(p => p && p.id === btn.dataset.procId);
+      if (!proc) return;
+      const d = global.Miac2Manager.procToDraft(proc);
+      d.id = '';
+      d.n = d.n + ' (copie)';
+      ui.modal = { type: 'miac2-editor', draft: d };
+      renderModal();
+      return;
+    }
+    if (act === 'miac2-del-proc') {
+      const idx = (db.miac2Procs || []).findIndex(p => p && p.id === btn.dataset.procId);
+      if (idx < 0) return;
+      const p = db.miac2Procs[idx];
+      if (!confirm(`Supprimer la procédure MIAC 2 "${p.icao} — ${p.n}" ?`)) return;
+      db.miac2Procs.splice(idx, 1);
+      saveDb();
+      render();
+      showToast('Procédure MIAC 2 supprimée');
+      return;
+    }
+    if (act === 'miac2-import-pdfs' && global.Miac2Manager) {
+      const inp = document.createElement('input');
+      inp.type = 'file';
+      inp.accept = '.pdf,application/pdf';
+      inp.multiple = true;
+      inp.onchange = async () => {
+        if (!inp.files || !inp.files.length) return;
+        try {
+          const res = await global.Miac2Manager.importPdfFiles(inp.files, btn.dataset.icao || '');
+          render();
+          showToast(`📑 ${res.imported.length} fiche(s) PDF MIAC 2 importée(s) localement (100 % hors-ligne)`);
+        } catch (err) {
+          showToast('Erreur import PDF : ' + (err.message || err));
+        }
+      };
+      inp.click();
+      return;
+    }
+    if (act === 'miac2-open-pdf' && global.Miac2Manager) {
+      global.Miac2Manager.openLocalPdfViewer(btn.dataset.pdfId);
+      return;
+    }
+    if (act === 'miac2-del-pdf' && global.Miac2Manager) {
+      const meta = global.Miac2Manager.getPdfMeta(btn.dataset.pdfId);
+      if (!meta || !confirm(`Supprimer le PDF local "${meta.name}" de cet appareil ?`)) return;
+      global.Miac2Manager.deletePdf(meta.id).then(() => {
+        (db.miac2Procs || []).forEach(p => { if (p && p.pdfId === meta.id) p.pdfId = ''; });
+        saveDb();
+        render();
+        showToast('PDF MIAC 2 supprimé de la mémoire locale');
+      });
+      return;
+    }
+    if (act === 'miac2-proc-from-pdf' && global.Miac2Manager) {
+      const meta = global.Miac2Manager.getPdfMeta(btn.dataset.pdfId);
+      if (!meta) return;
+      const validType = global.Miac2Manager.PROC_TYPES.some(t => t.val === meta.type) ? meta.type : 'TACAN';
+      const niceName = (meta.type && meta.rwy) ? `${meta.type} ${meta.rwy}` : meta.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ');
+      ui.modal = {
+        type: 'miac2-editor',
+        draft: global.Miac2Manager.createEmptyDraft({
+          icao: meta.icao || '',
+          type: validType,
+          rwy: meta.rwy || '',
+          name: niceName,
+          pdfId: meta.id
+        })
+      };
+      renderModal();
+      return;
+    }
+    if (act === 'miac2-view-plate' && global.ProcPlate) {
+      global.ProcPlate.openSingleProc(btn.dataset.icao, btn.dataset.procId, ptsIndex);
+      return;
+    }
+    if (act === 'miac2-export-json' && global.Miac2Manager) {
+      global.Miac2Manager.exportProcsJson(db.miac2Procs || []);
+      showToast(`${(db.miac2Procs || []).length} procédure(s) MIAC 2 exportée(s) (.json)`);
+      return;
+    }
+    if (act === 'miac2-import-json' && global.Miac2Manager) {
+      pickFile('.json', txt => {
+        try {
+          const imported = global.Miac2Manager.parseImportedJson(txt);
+          if (!Array.isArray(db.miac2Procs)) db.miac2Procs = [];
+          let added = 0, updated = 0;
+          imported.forEach(p => {
+            const idx = db.miac2Procs.findIndex(x => x && x.id === p.id);
+            if (idx >= 0) {
+              const keepPdf = db.miac2Procs[idx].pdfId || '';
+              db.miac2Procs[idx] = Object.assign({}, p, keepPdf ? { pdfId: keepPdf } : {});
+              updated++;
+            } else {
+              db.miac2Procs.push(p);
+              added++;
+            }
+          });
+          saveDb();
+          render();
+          showToast(`🎖 Import MIAC 2 : +${added} ajoutée(s), ${updated} mise(s) à jour`);
+        } catch (err) {
+          showToast('Import JSON MIAC 2 impossible : ' + (err.message || err));
+        }
+      });
       return;
     }
     if (act === 'open-full-map') {
@@ -2004,10 +2302,10 @@
     if (act === 'export-dossier') {
       downloadFile(JSON.stringify({
         state,
-        db: { routes: db.routes, aircraft: db.aircraft, fleet: db.fleet, localLayer: db.localLayer }
+        db: { routes: db.routes, aircraft: db.aircraft, fleet: db.fleet, localLayer: db.localLayer, miac2Procs: db.miac2Procs || [] }
       }, null, 2),
         `dossier_vol_fennec_${new Date().toISOString().slice(0, 10)}.json`, 'application/json');
-      showToast('Dossier complet exporté (.json avec trajets, flotte & points locaux)');
+      showToast('Dossier complet exporté (.json avec trajets, flotte, points & MIAC 2)');
       return;
     }
     if (act === 'import-dossier') {
@@ -2023,6 +2321,7 @@
             }
             if (Array.isArray(parsed.db.fleet) && parsed.db.fleet.length) db.fleet = parsed.db.fleet;
             if (Array.isArray(parsed.db.localLayer)) db.localLayer = parsed.db.localLayer;
+            if (Array.isArray(parsed.db.miac2Procs)) db.miac2Procs = parsed.db.miac2Procs;
             saveDb();
           }
           saveState();

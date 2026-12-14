@@ -71,6 +71,7 @@ def build_zip():
         'data/fpl_logos.js',
         'js/wmm.js',
         'js/airac.js',
+        'js/sync.js',
         'js/procedures.js',
         'js/pdf_export.js',
         'js/nav.js',

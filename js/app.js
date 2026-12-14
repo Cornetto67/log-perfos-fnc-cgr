@@ -1095,6 +1095,225 @@
             </div>
           </div>
         </div>`;
+    } else if (ui.modal.type === 'sync' && global.SyncEngine) {
+      const cfg = global.SyncEngine.loadConfig();
+      const hasTok = !!(cfg.token && cfg.token.length >= 10);
+      const statusMsg = ui.modal.statusHtml || '';
+      const fmtDate = iso => iso ? String(iso).replace('T', ' ').slice(0, 16) + 'Z' : 'Jamais';
+
+      root.innerHTML = `
+        <div class="modal-backdrop">
+          <div class="modal-box" style="max-width:680px;">
+            <div class="modal-hdr">
+              <div>
+                <h3 style="margin:0;">☁️ Synchronisation Cloud — Base Commune &amp; Vol Perso</h3>
+                <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">
+                  Via GitHub Gist secret (0 €, instantané, 100 % hors-ligne en vol)
+                </div>
+              </div>
+              <button type="button" class="btn btn-sm" data-action="close-modal">✕</button>
+            </div>
+
+            ${statusMsg ? `<div id="sync-status-box" class="sync-status-box">${statusMsg}</div>` : '<div id="sync-status-box"></div>'}
+
+            <!-- 1. BASE COMMUNE ESCADRILLE -->
+            <div class="sync-card">
+              <div class="sync-card-hdr">
+                <strong>🚁 1. Base Commune Escadrille (Trajets · Flotte Fennec · Points locaux)</strong>
+                <span class="pill pill-info">${db.routes.length} trajets · ${db.fleet.length} Fennec · ${db.localLayer.length} pts</span>
+              </div>
+              <p class="sync-desc">
+                Partagée entre votre PC, votre iPad et <b>tous vos potes</b> (lecture libre sans aucun compte ni clé).
+                Dernière synchro : <b>${esc(fmtDate(cfg.lastSharedAt))}</b>${cfg.lastSharedVersion ? ` (v${cfg.lastSharedVersion})` : ''}.
+              </p>
+              <div class="flex-row" style="gap:7px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-primary" id="btn-sync-pull-shared">⬇ Mettre à jour (Fusion)</button>
+                <button type="button" class="btn" id="btn-sync-replace-shared" title="Remplace exactement la base locale par la base commune">↺ Miroir exact</button>
+                <button type="button" class="btn btn-success" id="btn-sync-push-shared" ${hasTok ? '' : 'disabled title="Configurez votre token GitHub ci-dessous pour publier"'}>⬆ Publier Base Commune</button>
+              </div>
+              <label style="display:flex;align-items:center;gap:6px;margin-top:8px;font-size:12px;color:var(--text-muted);cursor:pointer;">
+                <input type="checkbox" id="chk-sync-auto" ${cfg.autoPullShared ? 'checked' : ''}>
+                Vérifier et fusionner automatiquement la base commune à l'ouverture (quand en Wi-Fi)
+              </label>
+            </div>
+
+            <!-- 2. MON VOL EN COURS (PERSO PC <-> IPAD) -->
+            <div class="sync-card">
+              <div class="sync-card-hdr">
+                <strong>✈️ 2. Mon Vol en Cours (PC ↔ iPad — Strictement Perso)</strong>
+                <span class="pill ${hasTok ? 'pill-ok' : ''}">${hasTok ? 'Gist privé prêt' : 'Token requis'}</span>
+              </div>
+              <p class="sync-desc">
+                Synchronise uniquement <b>votre dossier de vol actuel</b> (Étapes 1 &amp; 2, Perfos, Cartons IFR, FPL) dans un 2ᵉ Gist privé invisible de vos potes.
+                Dernière synchro : <b>${esc(fmtDate(cfg.lastFlightAt))}</b>.
+              </p>
+              <div class="flex-row" style="gap:7px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-primary" id="btn-sync-push-flight" ${hasTok ? '' : 'disabled'}>⬆ Envoyer ce vol (PC → Cloud)</button>
+                <button type="button" class="btn" id="btn-sync-pull-flight" ${hasTok ? '' : 'disabled'}>⬇ Récupérer mon vol (Cloud → iPad)</button>
+                <button type="button" class="btn btn-sm" data-action="export-dossier" title="Sauvegarde complète sur fichier .json (avec points locaux)">💾 Export .json</button>
+                <button type="button" class="btn btn-sm" data-action="import-dossier" title="Restaurer un fichier .json">⬆ Import .json</button>
+              </div>
+            </div>
+
+            <!-- 3. CLÉ GITHUB (TOKEN GIST UNIQUEMENT) -->
+            <div class="sync-card">
+              <div class="sync-card-hdr">
+                <strong>🔑 3. Clé GitHub (pour publier &amp; synchroniser votre vol perso)</strong>
+                ${hasTok ? `<span class="pill pill-ok">✅ ${esc(cfg.ghUser || 'Clé enregistrée')}</span>` : `<span class="pill">Lecture seule (mode Pote)</span>`}
+              </div>
+              <p class="sync-desc">
+                Vos potes n'ont <b>pas besoin</b> de clé pour recevoir les mises à jour. Pour publier ou transférer votre vol PC ↔ iPad, créez un token limité au droit <code>gist</code> uniquement :
+                <a href="https://github.com/settings/tokens/new?scopes=gist&description=Log+Perfos+FENNEC+Sync" target="_blank" rel="noopener" style="font-weight:700;">🔗 Créer mon token GitHub (30 s)</a>
+              </p>
+              <div class="flex-row" style="gap:6px;">
+                <input type="password" id="inp-sync-token" class="cell-input mono" style="flex:1;min-width:200px;" placeholder="ghp_... (collez votre token GitHub gist)" value="${esc(cfg.token || '')}">
+                <button type="button" class="btn btn-primary" id="btn-sync-save-token">💾 Enregistrer &amp; Tester</button>
+              </div>
+              ${hasTok ? `
+                <div class="flex-row mt-8" style="gap:6px;margin-top:8px;">
+                  <button type="button" class="btn btn-sm btn-success" id="btn-sync-copy-pair">📱 Copier lien de couplage iPad (sans rien taper)</button>
+                  <button type="button" class="btn btn-sm btn-danger" id="btn-sync-forget-token">🗑 Oublier la clé</button>
+                </div>
+              ` : ''}
+            </div>
+
+            <div class="flex-between mt-8" style="justify-content:flex-end;margin-top:10px;">
+              <button type="button" class="btn" data-action="close-modal">Fermer</button>
+            </div>
+          </div>
+        </div>
+      `;
+
+      const setSyncStatus = (html, isErr = false) => {
+        const box = document.getElementById('sync-status-box');
+        if (box) {
+          box.className = 'sync-status-box ' + (isErr ? 'err' : 'ok');
+          box.innerHTML = html;
+        }
+      };
+
+      const doPullShared = async (mode) => {
+        setSyncStatus('⏳ Téléchargement de la Base Commune Escadrille…');
+        try {
+          const res = await global.SyncEngine.pullSharedDb(db, mode);
+          saveDb();
+          autoSyncAltitudesFromNav(true);
+          render();
+          ui.modal = {
+            type: 'sync',
+            statusHtml: `✅ Base Commune v${res.version} synchronisée (${res.counts.routes} trajets, ${res.counts.fleet} Fennec, ${res.counts.local} pts locaux)${res.updatedBy ? ' — par ' + esc(res.updatedBy) : ''}.`
+          };
+          renderModal();
+        } catch (err) {
+          setSyncStatus(`⚠ ${esc(err.message || err)}`, true);
+        }
+      };
+
+      const bPull = document.getElementById('btn-sync-pull-shared');
+      if (bPull) bPull.onclick = () => doPullShared('merge');
+
+      const bRep = document.getElementById('btn-sync-replace-shared');
+      if (bRep) bRep.onclick = () => {
+        if (confirm('Remplacer votre base locale (Trajets, Flotte Fennec, Points locaux) par le miroir exact de la Base Commune ?')) {
+          doPullShared('replace');
+        }
+      };
+
+      const bPush = document.getElementById('btn-sync-push-shared');
+      if (bPush) bPush.onclick = async () => {
+        if (!confirm(`Publier vos ${db.routes.length} trajets, ${db.fleet.length} Fennec et ${db.localLayer.length} points locaux vers la Base Commune (visible par votre iPad et vos potes) ?`)) return;
+        setSyncStatus('⏳ Publication vers la Base Commune…');
+        try {
+          const res = await global.SyncEngine.pushSharedDb(db);
+          ui.modal = {
+            type: 'sync',
+            statusHtml: `✅ Base Commune publiée en <b>v${res.version}</b> (${res.counts.routes} trajets, ${res.counts.fleet} Fennec, ${res.counts.local} pts) — disponible immédiatement sur iPad et chez vos potes !`
+          };
+          renderModal();
+        } catch (err) {
+          setSyncStatus(`⚠ ${esc(err.message || err)}`, true);
+        }
+      };
+
+      const bPushFl = document.getElementById('btn-sync-push-flight');
+      if (bPushFl) bPushFl.onclick = async () => {
+        setSyncStatus('⏳ Envoi de votre vol en cours vers votre Gist privé…');
+        try {
+          const res = await global.SyncEngine.pushMyFlight(state);
+          ui.modal = {
+            type: 'sync',
+            statusHtml: `✅ Vol en cours (<b>${esc(res.summary)}</b>) envoyé dans votre cloud privé ! Cliquez <b>Récupérer mon vol</b> sur votre iPad.`
+          };
+          renderModal();
+        } catch (err) {
+          setSyncStatus(`⚠ ${esc(err.message || err)}`, true);
+        }
+      };
+
+      const bPullFl = document.getElementById('btn-sync-pull-flight');
+      if (bPullFl) bPullFl.onclick = async () => {
+        setSyncStatus('⏳ Récupération de votre vol personnel…');
+        try {
+          const res = await global.SyncEngine.pullMyFlight();
+          state = Object.assign(createInitialState(), res.state);
+          saveState();
+          autoSyncAltitudesFromNav(true);
+          render();
+          ui.modal = {
+            type: 'sync',
+            statusHtml: `✅ Vol personnel (<b>${esc(res.summary)}</b>) restauré depuis votre cloud privé !`
+          };
+          renderModal();
+        } catch (err) {
+          setSyncStatus(`⚠ ${esc(err.message || err)}`, true);
+        }
+      };
+
+      const chkAuto = document.getElementById('chk-sync-auto');
+      if (chkAuto) chkAuto.onchange = () => {
+        const c = global.SyncEngine.loadConfig();
+        c.autoPullShared = chkAuto.checked;
+        global.SyncEngine.saveConfig(c);
+      };
+
+      const bSaveTok = document.getElementById('btn-sync-save-token');
+      if (bSaveTok) bSaveTok.onclick = async () => {
+        const tok = String((document.getElementById('inp-sync-token') || {}).value || '').trim();
+        if (!tok) { setSyncStatus('⚠ Collez un token GitHub (droit gist) avant d’enregistrer.', true); return; }
+        setSyncStatus('⏳ Vérification du token auprès de GitHub…');
+        try {
+          const info = await global.SyncEngine.verifyToken(tok);
+          ui.modal = {
+            type: 'sync',
+            statusHtml: `✅ Token validé ! Connecté en tant que <b>${esc(info.login)}</b>. Vous pouvez maintenant publier la Base Commune et synchroniser votre vol PC ↔ iPad.`
+          };
+          renderModal();
+        } catch (err) {
+          setSyncStatus(`⚠ ${esc(err.message || err)}`, true);
+        }
+      };
+
+      const bCopyPair = document.getElementById('btn-sync-copy-pair');
+      if (bCopyPair) bCopyPair.onclick = async () => {
+        const url = global.SyncEngine.buildPairingUrl();
+        try {
+          await navigator.clipboard.writeText(url);
+          setSyncStatus('✅ Lien de couplage copié ! Envoyez-le sur votre iPad (Mail / AirDrop / Notes) et ouvrez-le une fois : la clé s’enregistre toute seule.');
+        } catch (e) {
+          prompt('Copiez ce lien privé et ouvrez-le sur votre iPad :', url);
+        }
+      };
+
+      const bForget = document.getElementById('btn-sync-forget-token');
+      if (bForget) bForget.onclick = () => {
+        if (!confirm('Supprimer la clé GitHub de cet appareil ? (Vous resterez en lecture seule de la Base Commune)')) return;
+        const c = global.SyncEngine.loadConfig();
+        c.token = '';
+        c.ghUser = '';
+        global.SyncEngine.saveConfig(c);
+        ui.modal = { type: 'sync', statusHtml: 'Clé supprimée de cet appareil (mode lecture seule).' };
+        renderModal();
+      };
     }
   }
 
@@ -1721,9 +1940,12 @@
       return;
     }
     if (act === 'export-dossier') {
-      downloadFile(JSON.stringify({ state, db: { routes: db.routes, aircraft: db.aircraft, fleet: db.fleet } }, null, 2),
-        `dossier_vol_${new Date().toISOString().slice(0, 10)}.json`, 'application/json');
-      showToast('Dossier de vol exporté (.json)');
+      downloadFile(JSON.stringify({
+        state,
+        db: { routes: db.routes, aircraft: db.aircraft, fleet: db.fleet, localLayer: db.localLayer }
+      }, null, 2),
+        `dossier_vol_fennec_${new Date().toISOString().slice(0, 10)}.json`, 'application/json');
+      showToast('Dossier complet exporté (.json avec trajets, flotte & points locaux)');
       return;
     }
     if (act === 'import-dossier') {
@@ -1732,14 +1954,19 @@
           const parsed = JSON.parse(txt);
           if (parsed.state) state = Object.assign(createInitialState(), parsed.state);
           if (parsed.db) {
-            if (parsed.db.routes) db.routes = parsed.db.routes;
-            if (parsed.db.aircraft) db.aircraft = parsed.db.aircraft;
-            if (parsed.db.fleet) db.fleet = parsed.db.fleet;
+            if (Array.isArray(parsed.db.routes)) db.routes = parsed.db.routes;
+            if (Array.isArray(parsed.db.aircraft)) {
+              const fnc = parsed.db.aircraft.filter(a => a && a.name && a.name.toUpperCase().includes('FENNEC'));
+              if (fnc.length) db.aircraft = fnc;
+            }
+            if (Array.isArray(parsed.db.fleet) && parsed.db.fleet.length) db.fleet = parsed.db.fleet;
+            if (Array.isArray(parsed.db.localLayer)) db.localLayer = parsed.db.localLayer;
             saveDb();
           }
           saveState();
+          autoSyncAltitudesFromNav(true);
           render();
-          showToast('Dossier de vol restauré !');
+          showToast('Dossier complet restauré !');
         } catch (e) {
           showToast('Fichier JSON invalide');
         }
@@ -1811,6 +2038,15 @@
       render();
       showToast(`Appareil : ${ac.name} (${ac.unit}, Vp ${ac.vpCruise} kt)`);
     });
+
+    // Cloud Sync modal (Base Commune Escadrille + Vol Perso PC <-> iPad)
+    const syncBtn = document.getElementById('btn-sync-cloud');
+    if (syncBtn) {
+      syncBtn.addEventListener('click', () => {
+        ui.modal = { type: 'sync' };
+        renderModal();
+      });
+    }
 
     // Night mode
     document.getElementById('btn-night').addEventListener('click', () => {
@@ -1958,8 +2194,21 @@
   }
 
   document.addEventListener('DOMContentLoaded', () => {
+    const paired = global.SyncEngine ? global.SyncEngine.consumePairingHash() : false;
     initEvents();
     render();
-    hydrateAiracLayers();
+    hydrateAiracLayers().then(async () => {
+      if (paired) {
+        showToast('🔑 Clé Sync enregistrée sur cet appareil !');
+      }
+      if (global.SyncEngine) {
+        const upd = await global.SyncEngine.checkSharedUpdateSilent(db);
+        if (upd && upd.updated) {
+          saveDb();
+          render();
+          showToast(`☁️ Base commune mise à jour (v${upd.version} — ${upd.counts.routes} trajets, ${upd.counts.fleet} Fennec)`);
+        }
+      }
+    });
   });
 })(window);

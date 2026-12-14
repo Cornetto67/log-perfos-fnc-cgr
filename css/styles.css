@@ -3337,3 +3337,49 @@ body.night-mode .pdf-fmt-tag {
   margin: 0 !important;
   box-shadow: none !important;
 }
+
+
+/* ==========================================================================
+   CLOUD SYNC MODAL (Base Commune Escadrille + Vol Perso GitHub Gist)
+   ========================================================================== */
+.sync-card {
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-alt);
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+.sync-card-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 5px;
+  font-size: 13px;
+}
+.sync-desc {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+.sync-status-box {
+  padding: 8px 11px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  margin-bottom: 10px;
+  background: rgba(29, 78, 216, 0.1);
+  border: 1px solid rgba(29, 78, 216, 0.3);
+  color: var(--text);
+}
+.sync-status-box.ok {
+  background: var(--ok-bg);
+  border-color: #22c55e;
+  color: var(--ok-text);
+}
+.sync-status-box.err {
+  background: var(--danger-bg);
+  border-color: #ef4444;
+  color: var(--danger-text);
+}

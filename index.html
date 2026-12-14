@@ -23,6 +23,7 @@
       </div>
       <div class="topbar-controls">
         <select id="top-aircraft" aria-label="Type d'appareil"></select>
+        <button type="button" id="btn-sync-cloud" class="tb-btn" title="Synchronisation Base Commune (Trajets, Machines, Points) &amp; Vol Perso PC ↔ iPad">☁️ Sync</button>
         <button type="button" id="btn-night" class="tb-btn" title="Mode Nuit Cockpit">🌙 Nuit</button>
         <button type="button" id="btn-print-dialog" class="tb-btn" title="Exporter en PDF (Mail / iPad) ou Imprimer">📄 PDF / Impr.</button>
       </div>
@@ -82,6 +83,7 @@
   <!-- Calculation Engines, WMM2025, AIRAC 2-Layer, Procedures, Map, PDF & UI -->
   <script src="js/wmm.js"></script>
   <script src="js/airac.js"></script>
+  <script src="js/sync.js"></script>
   <script src="js/procedures.js"></script>
   <script src="js/pdf_export.js"></script>
   <script src="js/nav.js"></script>

@@ -3065,3 +3065,275 @@ body.night-mode .sg-cell.sg-hdr {
   white-space: nowrap;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
 }
+
+
+/* ==========================================================================
+   FULL-SIZE PDF CAPTURE LAYOUTS (ZERO SHRINKAGE — KNEEBOARD READY!)
+   1. .pdf-mode-log : A4 Paysage (1120 × ~780 px -> 289 × 202 mm, 50/50 fold!)
+   2. .pdf-mode-a5  : A5 Portrait (580 × ~834 px -> 140 × 202 mm, A4 pliée!)
+   3. .pdf-mode-fpl : A4 Portrait (820 × ~1170 px -> 200 × 287 mm!)
+   ========================================================================== */
+.pdf-fmt-tag {
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(29, 78, 216, 0.12);
+  color: #1d4ed8;
+  white-space: nowrap;
+}
+body.night-mode .pdf-fmt-tag {
+  background: rgba(96, 165, 250, 0.18);
+  color: #93c5fd;
+}
+
+.pdf-capture-stage .pdf-page-inner {
+  width: 100%;
+  background: #ffffff;
+  color: #0f172a;
+}
+
+/* ---- 1. LOG + JOURNAL DE NAV : EXACT A4 PAYSAGE (50% Log / 50% Journal) ---- */
+.pdf-capture-stage.pdf-mode-log .a4-log-sheet {
+  display: grid !important;
+  grid-template-columns: 50% 50% !important;
+  gap: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  align-items: stretch !important;
+  width: 1260px !important;
+}
+.pdf-capture-stage.pdf-mode-log .log-left-half {
+  padding-right: 12px !important;
+  border-right: 1px dashed #94a3b8 !important; /* Trait de pliage central A5 ! */
+}
+.pdf-capture-stage.pdf-mode-log .log-right-half {
+  padding-left: 12px !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+.pdf-capture-stage.pdf-mode-log .log-half-title {
+  font-size: 14px !important;
+  margin: 0 0 3px 0 !important;
+  letter-spacing: 0.4px !important;
+}
+.pdf-capture-stage.pdf-mode-log .log-grid-table {
+  font-size: 11px !important;
+}
+.pdf-capture-stage.pdf-mode-log .log-grid-table th,
+.pdf-capture-stage.pdf-mode-log .log-grid-table td {
+  border-color: #1e293b !important;
+  padding: 2px 3px !important;
+  line-height: 1.15 !important;
+}
+.pdf-capture-stage.pdf-mode-log .stagger-grid {
+  border-color: #1e293b !important;
+  font-size: 11px !important;
+  grid-template-columns: 18% 13.5% 8.5% 9.5% 7.5% 7.5% 7.5% 7.5% 8.5% 12% !important;
+}
+.pdf-capture-stage.pdf-mode-log .stagger-grid.stagger-main {
+  grid-template-rows: auto repeat(20, 16px) auto !important;
+}
+.pdf-capture-stage.pdf-mode-log .stagger-grid.stagger-dgmt {
+  grid-template-rows: auto repeat(10, 15px) auto !important;
+}
+.pdf-capture-stage.pdf-mode-log .sg-cell {
+  border-color: #1e293b !important;
+  padding: 0.5px 2px !important;
+  line-height: 1.05 !important;
+}
+.pdf-capture-stage.pdf-mode-log .sg-cell.sg-hdr {
+  font-size: 10px !important;
+  padding: 2.5px 1px !important;
+  background: #e2e8f0 !important;
+}
+.pdf-capture-stage.pdf-mode-log .sg-cell.sg-spacer {
+  font-size: 8.5px !important;
+}
+.pdf-capture-stage.pdf-mode-log .sg-cell.sg-total {
+  font-size: 11px !important;
+  padding: 2px !important;
+}
+.pdf-capture-stage.pdf-mode-log .log-inp {
+  font-size: 11px !important;
+  min-height: 12px !important;
+  height: auto !important;
+  padding: 0 2px !important;
+  line-height: 1.05 !important;
+}
+.pdf-capture-stage.pdf-mode-log .log-inp.pt-code {
+  font-size: 12px !important;
+  font-weight: 900 !important;
+  min-height: 13px !important;
+}
+.pdf-capture-stage.pdf-mode-log .log-inp.freq-inp {
+  font-size: 9px !important;
+  min-height: 11px !important;
+}
+.pdf-capture-stage.pdf-mode-log .log-inp.supp-inp {
+  font-size: 9.5px !important;
+  min-height: 11px !important;
+}
+.pdf-capture-stage.pdf-mode-log .log-inp.alt-inp {
+  font-size: 8.6px !important;
+  min-height: 11px !important;
+  line-height: 1.05 !important;
+}
+.pdf-capture-stage.pdf-mode-log .hdr-proc-badge {
+  font-size: 9px !important;
+  white-space: normal !important;
+  line-height: 1.15 !important;
+}
+.pdf-capture-stage.pdf-mode-log .log-pt-navaid {
+  font-size: 8.5px !important;
+  line-height: 1 !important;
+}
+.pdf-capture-stage.pdf-mode-log .log-pt-morse {
+  font-size: 8px !important;
+  line-height: 1 !important;
+  padding-bottom: 0 !important;
+}
+.pdf-capture-stage.pdf-mode-log .log-rm { font-size: 11px !important; }
+.pdf-capture-stage.pdf-mode-log .log-cm { font-size: 9.5px !important; }
+.pdf-capture-stage.pdf-mode-log .log-dist { font-size: 10.5px !important; }
+.pdf-capture-stage.pdf-mode-log .log-val { font-size: 10.5px !important; }
+.pdf-capture-stage.pdf-mode-log .log-mini-main { font-size: 10.5px !important; }
+.pdf-capture-stage.pdf-mode-log .log-mini-tot { font-size: 9.5px !important; }
+.pdf-capture-stage.pdf-mode-log .bilan-wrap {
+  margin-top: 4px !important;
+  border-color: #1e293b !important;
+}
+.pdf-capture-stage.pdf-mode-log .bilan-table {
+  font-size: 10px !important;
+}
+.pdf-capture-stage.pdf-mode-log .bilan-table td {
+  border-color: #1e293b !important;
+  padding: 1.5px 3px !important;
+  line-height: 1.1 !important;
+}
+.pdf-capture-stage.pdf-mode-log .bilan-table .b-hint {
+  font-size: 8.8px !important;
+}
+.pdf-capture-stage.pdf-mode-log .bilan-notes textarea,
+.pdf-capture-stage.pdf-mode-log .bilan-notes > div:last-child {
+  min-height: 85px !important;
+  font-size: 10px !important;
+}
+.pdf-capture-stage.pdf-mode-log .jdn-top-table {
+  margin-bottom: 5px !important;
+  font-size: 9px !important;
+}
+.pdf-capture-stage.pdf-mode-log .jdn-top-table td {
+  border-color: #1e293b !important;
+  padding: 2px 3px !important;
+}
+.pdf-capture-stage.pdf-mode-log .jdn-top-table .jdn-list {
+  font-size: 8.6px !important;
+  line-height: 1.2 !important;
+}
+.pdf-capture-stage.pdf-mode-log .jdn-body-grid {
+  flex: 1 !important;
+  gap: 6px !important;
+}
+.pdf-capture-stage.pdf-mode-log .jdn-pts-stack {
+  gap: 5px !important;
+  justify-content: space-between !important;
+}
+.pdf-capture-stage.pdf-mode-log .jdn-pt-box td {
+  border-color: #1e293b !important;
+  height: 22px !important;
+  padding: 1px 3px !important;
+}
+.pdf-capture-stage.pdf-mode-log .jdn-pt-box .jdn-pt-hdr {
+  height: 20px !important;
+  font-size: 10.5px !important;
+}
+.pdf-capture-stage.pdf-mode-log .jdn-notes-col {
+  border-color: #1e293b !important;
+}
+.pdf-capture-stage.pdf-mode-log .jdn-notes-col > div:last-child {
+  min-height: 540px !important;
+}
+
+/* ---- 2. CARTON PERFORMANCE : EXACT A5 PORTRAIT (A4 PLIÉE — 580 × ~834 px) ---- */
+.pdf-capture-stage.pdf-mode-a5 .card {
+  margin: 0 !important;
+  border: 1.5px solid #0f172a !important;
+  border-radius: 4px !important;
+  box-shadow: none !important;
+  max-width: none !important;
+  width: 580px !important;
+  min-height: 825px !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+.pdf-capture-stage.pdf-mode-a5 .card-header {
+  padding: 9px 10px !important;
+  font-size: 13.5px !important;
+  border-bottom: 1.5px solid #0f172a !important;
+}
+.pdf-capture-stage.pdf-mode-a5 .table-scroll {
+  overflow: visible !important;
+  flex: 1 !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+.pdf-capture-stage.pdf-mode-a5 .cifr-table {
+  width: 100% !important;
+  flex: 1 !important;
+  height: 785px !important;
+  font-size: 12.5px !important;
+}
+.pdf-capture-stage.pdf-mode-a5 .cifr-table th,
+.pdf-capture-stage.pdf-mode-a5 .cifr-table td {
+  border: 1px solid #1e293b !important;
+  padding: 9px 4px !important;
+  line-height: 1.22 !important;
+}
+.pdf-capture-stage.pdf-mode-a5 .cifr-table thead th {
+  font-size: 13px !important;
+  padding: 9px 4px !important;
+}
+.pdf-capture-stage.pdf-mode-a5 .cifr-ad {
+  font-size: 16px !important;
+  padding: 8px 4px !important;
+}
+.pdf-capture-stage.pdf-mode-a5 .cifr-lbl {
+  font-size: 11.5px !important;
+  padding: 8px 6px !important;
+}
+.pdf-capture-stage.pdf-mode-a5 .cifr-sublbl {
+  font-size: 11px !important;
+}
+.pdf-capture-stage.pdf-mode-a5 .cifr-ta {
+  min-height: 62px !important;
+  font-size: 11.5px !important;
+  padding: 3px 4px !important;
+}
+.pdf-capture-stage.pdf-mode-a5 .cifr-inp {
+  min-height: 26px !important;
+  font-size: 12px !important;
+}
+.pdf-capture-stage.pdf-mode-a5 .cifr-stack-top,
+.pdf-capture-stage.pdf-mode-a5 .cifr-stack-bot {
+  font-size: 11.5px !important;
+  padding: 4px 2px !important;
+}
+.pdf-capture-stage.pdf-mode-a5 .avi-table {
+  font-size: 11.5px !important;
+}
+.pdf-capture-stage.pdf-mode-a5 .avi-table th,
+.pdf-capture-stage.pdf-mode-a5 .avi-table td {
+  border-color: #1e293b !important;
+  padding: 7px 5px !important;
+}
+
+/* ---- 3. PLAN DE VOL (FPL 1 CERFA 14806*01) : EXACT A4 PORTRAIT ---- */
+.pdf-capture-stage.pdf-mode-fpl .cerfa-sheet {
+  max-width: none !important;
+  width: 820px !important;
+  margin: 0 !important;
+  box-shadow: none !important;
+}

@@ -727,15 +727,15 @@
       const nav = global.NavEngine.computeNavigation(state, db.aircraft, ptsIndex);
       const hasE2 = nav.etape2.hasRoute;
       const items = [
-        { id: 'etape1', label: 'Etape 1 (Log de navigation)', checked: true, disabled: false },
-        { id: 'carton_ifr_1', label: 'Carton Perfo IFR 1', checked: true, disabled: false },
-        { id: 'etape2', label: 'Etape 2 (Log de navigation)', checked: hasE2, disabled: !hasE2 },
-        { id: 'carton_ifr_2', label: 'Carton Perfo IFR 2', checked: hasE2, disabled: !hasE2 },
-        { id: 'log_vierge', label: 'Log vierge', checked: false, disabled: false },
-        { id: 'perfo_cieh_1', label: 'Perfo CIEH 1', checked: false, disabled: false },
-        { id: 'carton_vfr_1', label: 'Carton Perfo VFR 1', checked: false, disabled: false },
-        { id: 'vol_form_1', label: 'Vol Form 1', checked: false, disabled: false },
-        { id: 'fpl', label: 'Plan de Vol (FPL 1)', checked: false, disabled: false }
+        { id: 'etape1', label: 'Etape 1 (Log + Journal de nav)', fmt: 'A4 Paysage', checked: true, disabled: false },
+        { id: 'carton_ifr_1', label: 'Carton Perfo IFR 1', fmt: 'A5 Portrait', checked: true, disabled: false },
+        { id: 'etape2', label: 'Etape 2 (Log + Journal de nav)', fmt: 'A4 Paysage', checked: hasE2, disabled: !hasE2 },
+        { id: 'carton_ifr_2', label: 'Carton Perfo IFR 2', fmt: 'A5 Portrait', checked: hasE2, disabled: !hasE2 },
+        { id: 'log_vierge', label: 'Log vierge + Journal', fmt: 'A4 Paysage', checked: false, disabled: false },
+        { id: 'perfo_cieh_1', label: 'Perfo CIEH 1', fmt: 'A5 Portrait', checked: false, disabled: false },
+        { id: 'carton_vfr_1', label: 'Carton Perfo VFR 1', fmt: 'A5 Portrait', checked: false, disabled: false },
+        { id: 'vol_form_1', label: 'Vol Form 1', fmt: 'A5 Portrait', checked: false, disabled: false },
+        { id: 'fpl', label: 'Plan de Vol (FPL 1 CERFA)', fmt: 'A4 Portrait', checked: false, disabled: false }
       ];
       const depCode = nav.etape1.dep || 'VOL';
       const arrCode = (hasE2 && nav.etape2.arr) ? nav.etape2.arr : (nav.etape1.arr || 'LOG');
@@ -744,12 +744,12 @@
 
       root.innerHTML = `
         <div class="modal-backdrop">
-          <div class="modal-box" style="max-width:620px;">
+          <div class="modal-box" style="max-width:650px;">
             <div class="modal-hdr">
               <div>
-                <h3 style="margin:0;">📄 Exporter en PDF A4 Paysage / Imprimer</h3>
+                <h3 style="margin:0;">📄 Exporter en PDF / Imprimer (Formats Genouillère)</h3>
                 <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">
-                  Génération PDF 100 % hors-ligne — prêt à envoyer par Mail ou AirDrop depuis l'iPad
+                  Log : <b>A4 Paysage</b> (Log à gauche + Journal à droite) • Cartons Perfo : <b>A5 Portrait (A4 pliée)</b> • FPL : <b>A4 Portrait</b>
                 </div>
               </div>
               <button type="button" class="btn btn-sm" data-action="close-modal">✕</button>
@@ -759,9 +759,12 @@
                 ${items.map(it => {
                   const isChk = ui.modal.selectedSheets ? ui.modal.selectedSheets.includes(it.id) : it.checked;
                   return `
-                    <label class="opt-check ${isChk ? 'checked' : ''}" style="${it.disabled ? 'opacity:.45;cursor:not-allowed;' : ''}">
-                      <input type="checkbox" name="sheets" value="${it.id}" ${isChk ? 'checked' : ''} ${it.disabled ? 'disabled' : ''}>
-                      <span>${esc(it.label)}</span>
+                    <label class="opt-check ${isChk ? 'checked' : ''}" style="${it.disabled ? 'opacity:.45;cursor:not-allowed;' : ''};justify-content:space-between;">
+                      <span style="display:flex;align-items:center;gap:6px;">
+                        <input type="checkbox" name="sheets" value="${it.id}" ${isChk ? 'checked' : ''} ${it.disabled ? 'disabled' : ''}>
+                        <span>${esc(it.label)}</span>
+                      </span>
+                      <span class="pdf-fmt-tag">${esc(it.fmt)}</span>
                     </label>`;
                 }).join('')}
               </div>
@@ -770,8 +773,11 @@
                 ${pdfReady ? `
                   <div class="pdf-ready-box">
                     <div style="font-weight:800;font-size:13.5px;color:#15803d;margin-bottom:6px;">
-                      ✅ PDF prêt (${pdfReady.pages} page${pdfReady.pages > 1 ? 's' : ''} A4 Paysage) — ${esc(pdfReady.filename)}
+                      ✅ PDF prêt (${pdfReady.pages} page${pdfReady.pages > 1 ? 's' : ''}) — ${esc(pdfReady.filename)}
                     </div>
+                    ${pdfReady.pageSummary ? `<div style="font-size:11px;color:#334155;margin-bottom:8px;">
+                      ${pdfReady.pageSummary.map((ps, idx) => `P.${idx + 1}: <b>${esc(ps.format)}</b> (${ps.drawW}×${ps.drawH} mm)`).join(' • ')}
+                    </div>` : ''}
                     <div class="flex-row" style="gap:8px;">
                       ${pdfReady.canNativeShare ? `<button type="button" class="btn btn-success" id="btn-pdf-share">📤 Envoyer par Mail / Partager (iPad)</button>` : ''}
                       <button type="button" class="btn btn-primary" id="btn-pdf-download">⬇ Télécharger le PDF</button>

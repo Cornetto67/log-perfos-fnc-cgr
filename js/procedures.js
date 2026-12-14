@@ -93,7 +93,12 @@
     const adLL = (ad && typeof ad.lat === 'number' && typeof ad.lon === 'number' && Number.isFinite(ad.lat) && Number.isFinite(ad.lon))
       ? [ad.lat, ad.lon] : null;
 
-    // 1. Aerodrome-scoped key (e.g. LFMV:RW17) — zero collision across France!
+    // 0. HIGHEST PRIORITY: Pilot's own Couche Locale correction (overrides SIA/AIRAC!)
+    const pLoc = lookupPt(pointsMap, k);
+    if (pLoc && pLoc.layer === 'LOCAL' && typeof pLoc.lat === 'number' && typeof pLoc.lon === 'number' && Number.isFinite(pLoc.lat) && Number.isFinite(pLoc.lon)) {
+      return [pLoc.lat, pLoc.lon];
+    }
+    // 1. Aerodrome-scoped key (e.g. LFMV:RW17 or disambiguated terminal fix) — zero collision across France!
     if (adCode && db.pts && db.pts[adCode + ':' + k] && isValidLL(db.pts[adCode + ':' + k])) {
       return db.pts[adCode + ':' + k];
     }
@@ -101,13 +106,13 @@
     if (k.startsWith('RW')) {
       return adLL;
     }
-    // 3. Global terminal fixes (AD 2 DATA)
+    // 3. Global terminal fixes (fresh SIA eAIP AD 2 DATA)
     if (db.pts && db.pts[k] && isValidLL(db.pts[k])) {
       const cand = db.pts[k];
       if (!adLL || haversineNm(adLL[0], adLL[1], cand[0], cand[1]) <= 220) return cand;
     }
-    // 4. Main AIRAC + Local 7,327 points DB
-    const p = lookupPt(pointsMap, k);
+    // 4. Main AIRAC 7,327 points DB
+    const p = pLoc;
     if (p && typeof p.lat === 'number' && typeof p.lon === 'number' && Number.isFinite(p.lat) && Number.isFinite(p.lon)) {
       const cand = [p.lat, p.lon];
       if (!adLL || haversineNm(adLL[0], adLL[1], cand[0], cand[1]) <= 220) return cand;
@@ -202,7 +207,9 @@
       legsDetail.push({
         wp, path, mag, dist,
         altStr: formatAltConstraint(altMin, altMax),
-        vert
+        vert,
+        lat: isValidLL(ll) ? ll[0] : null,
+        lon: isValidLL(ll) ? ll[1] : null
       });
     });
 

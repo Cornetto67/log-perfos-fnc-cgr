@@ -279,6 +279,9 @@
     const cur = items.find(x => x.key === activePlateKey) || items[0];
     const p = cur.obj;
     const pdfUrl = p.proc && p.proc.u ? p.proc.u : '';
+    const eaipAdUrl = pdfUrl && pdfUrl.includes('/Cartes/')
+      ? pdfUrl.split('/Cartes/')[0] + `/FR-AD-2.${encodeURIComponent(p.icao)}-fr-FR.html`
+      : '';
 
     const planSvg = renderPlanViewSvg(p, cur.col);
     const profSvg = renderProfileSvg(p, cur.col);
@@ -287,20 +290,30 @@
       <div class="table-wrap" style="border:1px solid var(--border);border-radius:8px;overflow:auto;">
         <table class="proc-legs-table">
           <thead>
-            <tr><th>#</th><th>Point</th><th>Leg</th><th>Rm</th><th>Dist</th><th>Altitude</th><th>Pente / Rmk</th></tr>
+            <tr><th>#</th><th>Point (cliquer = coord.)</th><th>Leg</th><th>Rm</th><th>Dist</th><th>Altitude</th><th>Pente</th></tr>
           </thead>
           <tbody>
-            ${(p.legsDetail || []).map((lg, idx) => `
+            ${(p.legsDetail || []).map((lg, idx) => {
+              const hasLL = typeof lg.lat === 'number' && typeof lg.lon === 'number';
+              const dmsTxt = (hasLL && global.NavEngine && global.NavEngine.formatDMSPretty)
+                ? `${global.NavEngine.formatDMSPretty(lg.lat, false)} ${global.NavEngine.formatDMSPretty(lg.lon, true)}`
+                : '';
+              return `
               <tr>
                 <td class="center mono">${idx + 1}</td>
-                <td class="mono" style="font-weight:800;">${esc(lg.wp)}</td>
+                <td class="mono" style="font-weight:800;">
+                  <button type="button" class="plate-wp-edit-btn" data-action="edit-point-coord" data-code="${esc(lg.wp)}" data-lat="${hasLL ? lg.lat : ''}" data-lon="${hasLL ? lg.lon : ''}" title="Lire / corriger les coordonnées de ${esc(lg.wp)}">
+                    ${esc(lg.wp)} <span style="opacity:.65;font-size:10px;">✏</span>
+                  </button>
+                  ${dmsTxt ? `<div style="font-size:9px;font-weight:500;color:var(--text-muted);line-height:1.1;">${esc(dmsTxt)}</div>` : ''}
+                </td>
                 <td class="center mono" style="color:var(--text-muted);">${esc(lg.path)}</td>
                 <td class="center mono">${lg.mag != null ? String(lg.mag).padStart(3, '0') + '°' : '—'}</td>
                 <td class="center mono">${lg.dist != null ? lg.dist + ' Nm' : '—'}</td>
                 <td class="center mono" style="font-weight:700;">${esc(lg.altStr || '—')}</td>
                 <td class="center mono" style="color:${cur.col};font-weight:700;">${esc(lg.vert || '')}</td>
-              </tr>
-            `).join('')}
+              </tr>`;
+            }).join('')}
           </tbody>
         </table>
       </div>
@@ -326,7 +339,8 @@
             </div>
           </div>
           <div class="flex-row" style="gap:6px;">
-            ${pdfUrl ? `<a href="${esc(pdfUrl)}" target="_blank" rel="noopener" class="btn btn-sm btn-primary">↗ PDF SIA officiel</a>` : ''}
+            <button type="button" class="btn btn-sm btn-success" data-plate-cmd="export-pdf">📄 Exporter Fiche PDF (A5)</button>
+            ${pdfUrl ? `<a href="${esc(pdfUrl)}" target="_blank" rel="noopener" class="btn btn-sm btn-primary">📑 Carte SIA PDF ↗</a>` : ''}
             <button type="button" class="btn btn-sm" style="background:#dc2626;color:#fff;border-color:#dc2626;" data-plate-cmd="close">✕ Fermer</button>
           </div>
         </div>
@@ -344,22 +358,40 @@
           </div>
         ` : ''}
 
-        <!-- View Mode Switch: Offline Synthetic Plate vs Embedded Official SIA PDF -->
+        <!-- View Mode Switch: Offline Synthetic Plate vs Official SIA PDF Links -->
         <div class="plate-mode-bar">
           <div class="regime-toggle">
             <button type="button" class="${activeViewMode === 'plate' ? 'active' : ''}" data-plate-mode="plate">🧭 Fiche Synthétique (100 % Hors-ligne)</button>
-            ${pdfUrl ? `<button type="button" class="${activeViewMode === 'pdf' ? 'active' : ''}" data-plate-mode="pdf">📑 Fiche PDF Officielle SIA (en ligne)</button>` : ''}
+            ${pdfUrl ? `<button type="button" class="${activeViewMode === 'pdf' ? 'active' : ''}" data-plate-mode="pdf">📑 Cartes PDF Officielles SIA (en ligne)</button>` : ''}
           </div>
-          ${pdfUrl ? `<span style="font-size:11px;color:var(--text-muted);">Si l'aperçu PDF est bloqué sur iPad, touchez <b>↗ PDF SIA officiel</b>.</span>` : ''}
+          <span style="font-size:11px;color:var(--text-muted);">Cliquez sur un point <b>✏</b> dans le tableau pour lire ou corriger ses coordonnées.</span>
         </div>
 
         <div class="plate-body">
           ${activeViewMode === 'pdf' && pdfUrl ? `
-            <div class="plate-pdf-wrap">
-              <iframe src="${esc(pdfUrl)}" class="plate-pdf-iframe" title="Fiche PDF SIA ${esc(p.proc.n)}"></iframe>
+            <div class="plate-sia-card">
+              <div style="font-size:34px;margin-bottom:6px;">📑</div>
+              <h3 style="margin:0 0 6px;">Carte Officielle eAIP SIA — ${esc(p.icao)} (${esc(p.proc.n)})</h3>
+              <p style="margin:0 0 14px;font-size:12.5px;color:var(--text-muted);max-width:560px;">
+                Le serveur du SIA (<code>sia.aviation-civile.gouv.fr</code>) interdit l'affichage intégré dans un cadre (<code>X-Frame-Options: SAMEORIGIN</code>).
+                Ouvrez directement le PDF officiel dans un nouvel onglet (zoom tactile natif sur iPad &amp; PC) :
+              </p>
+              <div class="flex-row" style="justify-content:center;gap:10px;flex-wrap:wrap;">
+                <a href="${esc(pdfUrl)}" target="_blank" rel="noopener" class="btn btn-primary" style="min-height:42px;padding:8px 18px;font-size:13.5px;">
+                  📑 Ouvrir le PDF officiel SIA (${esc(pdfUrl.split('/').pop())}) ↗
+                </a>
+                ${eaipAdUrl ? `
+                  <a href="${esc(eaipAdUrl)}" target="_blank" rel="noopener" class="btn" style="min-height:42px;padding:8px 14px;font-size:13px;">
+                    📚 Toutes les cartes eAIP ${esc(p.icao)} (ADC / IAC / SID / STAR) ↗
+                  </a>
+                ` : ''}
+              </div>
+              <div style="margin-top:16px;font-size:11.5px;color:var(--text-muted);">
+                Astuce hors-ligne : vous pouvez aussi exporter la <b>Fiche Synthétique</b> en PDF A5 grâce au bouton vert <b>📄 Exporter Fiche PDF (A5)</b> en haut.
+              </div>
             </div>
           ` : `
-            <div class="plate-grid">
+            <div class="plate-grid" id="plate-capture-area">
               <div class="plate-visual-col">
                 <div class="plate-card-lbl">Vue en plan (à l'échelle · 100 % hors-ligne)</div>
                 ${planSvg}
@@ -377,10 +409,43 @@
 
     overlay.classList.remove('hidden');
 
-    overlay.onclick = e => {
+    overlay.onclick = async e => {
       if (e.target === overlay) { overlay.classList.add('hidden'); return; }
       const closeBtn = e.target.closest('[data-plate-cmd="close"]');
       if (closeBtn) { overlay.classList.add('hidden'); return; }
+      const expBtn = e.target.closest('[data-plate-cmd="export-pdf"]');
+      if (expBtn && global.PdfExport) {
+        expBtn.disabled = true;
+        expBtn.textContent = '⏳ PDF…';
+        try {
+          const sheetHtml = `
+            <div class="card">
+              <div class="card-header navy-hdr">
+                <span>${esc(cur.tag)} — ${esc(p.icao)} ${esc(p.proc.n)} ${p.proc.r ? '(' + esc(p.proc.r) + ')' : ''}</span>
+                <span>${p.procNm} Nm • eAIP SIA</span>
+              </div>
+              <div class="card-body" style="padding:8px;">
+                ${planSvg}
+                ${profSvg ? '<div style="margin-top:6px;">' + profSvg + '</div>' : ''}
+                <div style="margin-top:8px;">${legsHtml}</div>
+              </div>
+            </div>`;
+          const fname = `Fiche_${p.icao}_${String(p.proc.n || 'PROC').replace(/[^A-Za-z0-9_-]+/g, '_')}.pdf`;
+          const res = await global.PdfExport.generateMultiSheetPdf([{ id: 'proc_plate_a5', label: p.proc.n, html: sheetHtml }], fname);
+          if (res.canNativeShare) {
+            try { await global.PdfExport.triggerNativeShare(res.blob, res.filename); }
+            catch (se) { global.PdfExport.triggerDownload(res.url, res.filename); }
+          } else {
+            global.PdfExport.triggerDownload(res.url, res.filename);
+          }
+        } catch (err) {
+          alert('Export PDF impossible : ' + (err.message || err));
+        } finally {
+          expBtn.disabled = false;
+          expBtn.textContent = '📄 Exporter Fiche PDF (A5)';
+        }
+        return;
+      }
       const tabBtn = e.target.closest('[data-plate-key]');
       if (tabBtn) {
         activePlateKey = tabBtn.dataset.plateKey;
@@ -395,8 +460,16 @@
     };
   }
 
+  function refreshIfOpen(navComputed) {
+    const overlay = document.getElementById('proc-plate-overlay');
+    if (!overlay || overlay.classList.contains('hidden')) return;
+    const items = collectActiveProcedures(navComputed);
+    if (items.length) renderOverlay(items);
+  }
+
   global.ProcPlate = {
     openPlateModal,
+    refreshIfOpen,
     collectActiveProcedures,
     renderPlanViewSvg,
     renderProfileSvg

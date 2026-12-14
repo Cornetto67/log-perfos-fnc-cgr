@@ -650,17 +650,41 @@
     } else if (ui.modal.type === 'point') {
       const idx = ui.modal.idx;
       const prefill = ui.modal.prefillCode || '';
-      const p = idx >= 0 ? db.points[idx] : [prefill, '', 'RNAV', '', '', '', '', '', '', ''];
+      const basePt = idx >= 0 ? db.points[idx] : [prefill, '', 'RNAV', '', '', '', '', '', '', ''];
+      const p = basePt.slice();
+      if (ui.modal.prefillLat != null && ui.modal.prefillLat !== '' && (p[3] === '' || p[3] == null || ui.modal.forcePrefillLL)) {
+        p[3] = ui.modal.prefillLat;
+      }
+      if (ui.modal.prefillLon != null && ui.modal.prefillLon !== '' && (p[4] === '' || p[4] == null || ui.modal.forcePrefillLL)) {
+        p[4] = ui.modal.prefillLon;
+      }
+      const curLatNum = global.NavEngine.parseCoord(p[3]);
+      const curLonNum = global.NavEngine.parseCoord(p[4]);
+      const curDmsStr = (curLatNum != null && curLonNum != null && global.NavEngine.formatDMSPretty)
+        ? `${global.NavEngine.formatDMSPretty(curLatNum, false)}  ·  ${global.NavEngine.formatDMSPretty(curLonNum, true)}`
+        : '—';
+      const latDisp = curLatNum != null && global.NavEngine.formatDMSPretty ? global.NavEngine.formatDMSPretty(curLatNum, false) : (p[3] || '');
+      const lonDisp = curLonNum != null && global.NavEngine.formatDMSPretty ? global.NavEngine.formatDMSPretty(curLonNum, true) : (p[4] || '');
+
       root.innerHTML = `
         <div class="modal-backdrop">
           <div class="modal-box">
             <div class="modal-hdr">
-              <h3>${idx >= 0 ? '✏ Modifier le point ' + esc(p[0]) : '📍 Nouveau point aéronautique'}</h3>
+              <div>
+                <h3 style="margin:0;">${p[0] ? '✏ Coordonnées &amp; infos — ' + esc(p[0]) : '📍 Nouveau point aéronautique'}</h3>
+                <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">
+                  Enregistré en <b>Couche Locale</b> (prioritaire sur AIRAC/Procédures, jamais écrasé et partageable via ☁️ Sync)
+                </div>
+              </div>
               <button type="button" class="btn btn-sm" data-action="close-modal">✕</button>
+            </div>
+            <div id="pt-dms-preview" style="background:var(--surface-alt);border:1px solid var(--border);border-radius:7px;padding:7px 10px;margin-bottom:10px;font-family:var(--font-mono);font-size:12px;">
+              <div><strong>DMS :</strong> <span id="pt-prev-dms">${esc(curDmsStr)}</span></div>
+              <div style="font-size:11px;color:var(--text-muted);"><strong>Décimal :</strong> <span id="pt-prev-dec">${curLatNum != null && curLonNum != null ? curLatNum.toFixed(5) + '°, ' + curLonNum.toFixed(5) + '°' : '—'}</span></div>
             </div>
             <form id="point-form" style="display:grid;gap:8px;">
               <div class="grid-2">
-                <div class="param-box"><label>Code (ex: LFMC, LUC)</label><input required class="cell-input upper mono" name="code" value="${esc(p[0])}"></div>
+                <div class="param-box"><label>Code (ex: LFMC, LY602)</label><input required class="cell-input upper mono" name="code" value="${esc(p[0])}"></div>
                 <div class="param-box"><label>Type</label>
                   <select class="cell-input" name="type">
                     ${['AD', 'Balise', 'RNAV', 'HP', 'ICAO', 'OTHER'].map(t => `<option value="${t}" ${p[2] === t ? 'selected' : ''}>${t}</option>`).join('')}
@@ -669,8 +693,8 @@
               </div>
               <div class="param-box"><label>Description</label><input class="cell-input" name="desc" value="${esc(p[1])}"></div>
               <div class="grid-2">
-                <div class="param-box"><label>Latitude (décimal ou DDMMSS,SN)</label><input required class="cell-input mono" name="lat" placeholder="43.3847 ou 432305N" value="${esc(p[3])}"></div>
-                <div class="param-box"><label>Longitude (décimal ou DDDMMSS,SE)</label><input required class="cell-input mono" name="lon" placeholder="6.3867 ou 0062312E" value="${esc(p[4])}"></div>
+                <div class="param-box"><label>Latitude (DMS ou décimal)</label><input required class="cell-input mono" id="pt-inp-lat" name="lat" placeholder="45°33'00.0&quot;N ou 45.5500" value="${esc(latDisp)}"></div>
+                <div class="param-box"><label>Longitude (DMS ou décimal)</label><input required class="cell-input mono" id="pt-inp-lon" name="lon" placeholder="004°59'00.0&quot;E ou 4.9833" value="${esc(lonDisp)}"></div>
               </div>
               <div class="grid-3">
                 <div class="param-box"><label>Altitude (ft)</label><input type="number" class="cell-input num" name="alt" value="${esc(p[5])}"></div>
@@ -683,12 +707,26 @@
               </div>
               <div class="flex-between mt-8">
                 <button type="button" class="btn" data-action="close-modal">Annuler</button>
-                <button type="submit" class="btn btn-primary">💾 Enregistrer le point</button>
+                <button type="submit" class="btn btn-primary">💾 Enregistrer la correction</button>
               </div>
             </form>
           </div>
         </div>`;
       const form = document.getElementById('point-form');
+      const latInp = document.getElementById('pt-inp-lat');
+      const lonInp = document.getElementById('pt-inp-lon');
+      const updatePrev = () => {
+        const la = global.NavEngine.parseCoord(latInp && latInp.value);
+        const lo = global.NavEngine.parseCoord(lonInp && lonInp.value);
+        const dmsEl = document.getElementById('pt-prev-dms');
+        const decEl = document.getElementById('pt-prev-dec');
+        if (dmsEl) dmsEl.textContent = (la != null && lo != null)
+          ? `${global.NavEngine.formatDMSPretty(la, false)}  ·  ${global.NavEngine.formatDMSPretty(lo, true)}`
+          : 'Format invalide (ex: 45°33\'00.0"N ou 45.5500)';
+        if (decEl) decEl.textContent = (la != null && lo != null) ? `${la.toFixed(5)}°, ${lo.toFixed(5)}°` : '—';
+      };
+      if (latInp) latInp.oninput = updatePrev;
+      if (lonInp) lonInp.oninput = updatePrev;
       if (form) {
         form.onsubmit = e => {
           e.preventDefault();
@@ -697,7 +735,7 @@
           const lat = global.NavEngine.parseCoord(fd.get('lat'));
           const lon = global.NavEngine.parseCoord(fd.get('lon'));
           if (!code || lat == null || lon == null) {
-            showToast('Code et coordonnées valides requis !');
+            showToast('Code et coordonnées valides requis (ex: 45°33\'00.0"N ou 45.5500) !');
             return;
           }
           const decRaw = String(fd.get('dec') || '').trim();
@@ -720,7 +758,15 @@
           saveState();
           ui.modal = null;
           render();
-          showToast(`Point ${code} enregistré en Couche Locale (protégée AIRAC)`);
+          // Immediately redraw open Full-Screen Map & open Procedure Plate!
+          const models = computeAll();
+          if (global.FlightMap && global.FlightMap.mapUi && global.FlightMap.mapUi.isOpen) {
+            global.FlightMap.refreshFullRoutes(models.nav, db.points, false);
+          }
+          if (global.ProcPlate && global.ProcPlate.refreshIfOpen) {
+            global.ProcPlate.refreshIfOpen(models.nav);
+          }
+          showToast(`Point ${code} corrigé (${global.NavEngine.formatDMSPretty(lat, false)} ${global.NavEngine.formatDMSPretty(lon, true)})`);
         };
       }
     } else if (ui.modal.type === 'print') {
@@ -1396,6 +1442,22 @@
     const act = btn.dataset.action;
     if (!act) return;
 
+    if (act === 'edit-point-coord') {
+      const code = String(btn.dataset.code || '').trim().toUpperCase();
+      const latVal = btn.dataset.lat !== '' && btn.dataset.lat != null ? Number(btn.dataset.lat) : null;
+      const lonVal = btn.dataset.lon !== '' && btn.dataset.lon != null ? Number(btn.dataset.lon) : null;
+      const idx = db.points.findIndex(p => p && String(p[0]).toUpperCase() === code);
+      ui.modal = {
+        type: 'point',
+        idx,
+        prefillCode: code,
+        prefillLat: Number.isFinite(latVal) ? latVal : '',
+        prefillLon: Number.isFinite(lonVal) ? lonVal : '',
+        forcePrefillLL: Number.isFinite(latVal) && Number.isFinite(lonVal)
+      };
+      renderModal();
+      return;
+    }
     if (act === 'open-proc-plate') {
       if (global.ProcPlate) {
         const models = computeAll();

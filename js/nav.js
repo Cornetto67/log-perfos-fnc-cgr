@@ -31,19 +31,55 @@
 
   function parseCoord(str) {
     if (str == null) return null;
-    if (typeof str === 'number') return str;
-    const s = String(str).trim().toUpperCase().replace(',', '.');
+    if (typeof str === 'number') return Number.isFinite(str) ? str : null;
+    const s = String(str).trim().toUpperCase()
+      .replace(/,/g, '.')
+      .replace(/[′’]/g, "'")
+      .replace(/[″”]/g, '"')
+      .replace(/''/g, '"')
+      .replace(/º/g, '°');
     if (!s) return null;
     const num = Number(s);
-    if (!isNaN(num)) return num;
-    const m = s.match(/^(\d{2,3})(\d{2})(\d{2}(?:\.\d+)?)([NSEW])$/);
-    if (!m) return null;
-    const deg = parseInt(m[1], 10);
-    const min = parseInt(m[2], 10);
-    const sec = parseFloat(m[3]);
-    let val = deg + min / 60 + sec / 3600;
-    if (m[4] === 'S' || m[4] === 'W') val = -val;
-    return Math.round(val * 100000) / 100000;
+    if (!isNaN(num)) return Math.round(num * 100000) / 100000;
+
+    // 1. DMS with symbols or spaces: 45°33'00.0"N | N 45°33'00" | 45 33 00.5 N
+    let m = s.match(/^([NSEW])?\s*(\d{1,3})\s*[°\s]\s*(\d{1,2})\s*['\s]\s*(\d{1,2}(?:\.\d+)?)\s*"?\s*([NSEW])?$/);
+    if (m && (m[1] || m[5])) {
+      const hemi = m[1] || m[5];
+      let val = parseInt(m[2], 10) + parseInt(m[3], 10) / 60 + parseFloat(m[4]) / 3600;
+      if (hemi === 'S' || hemi === 'W') val = -val;
+      return Math.round(val * 100000) / 100000;
+    }
+    // 2. Degrees + decimal minutes: 45°33.5'N | N45 33.5
+    m = s.match(/^([NSEW])?\s*(\d{1,3})\s*[°\s]\s*(\d{1,2}(?:\.\d+)?)\s*'?\s*([NSEW])?$/);
+    if (m && (m[1] || m[4])) {
+      const hemi = m[1] || m[4];
+      let val = parseInt(m[2], 10) + parseFloat(m[3]) / 60;
+      if (hemi === 'S' || hemi === 'W') val = -val;
+      return Math.round(val * 100000) / 100000;
+    }
+    // 3. Compact DDMMSS(.s)H or HDDMMSS(.s)
+    m = s.match(/^([NSEW])?(\d{2,3})(\d{2})(\d{2}(?:\.\d+)?)([NSEW])?$/);
+    if (m && (m[1] || m[5])) {
+      const hemi = m[1] || m[5];
+      let val = parseInt(m[2], 10) + parseInt(m[3], 10) / 60 + parseFloat(m[4]) / 3600;
+      if (hemi === 'S' || hemi === 'W') val = -val;
+      return Math.round(val * 100000) / 100000;
+    }
+    return null;
+  }
+
+  function formatDMSPretty(val, isLon) {
+    if (val == null || isNaN(val)) return '—';
+    const hemi = isLon ? (val >= 0 ? 'E' : 'W') : (val >= 0 ? 'N' : 'S');
+    const abs = Math.abs(val);
+    let d = Math.floor(abs);
+    let mf = (abs - d) * 60;
+    let m = Math.floor(mf);
+    let s = (mf - m) * 60;
+    if (s >= 59.95) { s = 0; m++; }
+    if (m >= 60) { m = 0; d++; }
+    return `${String(d).padStart(isLon ? 3 : 2, '0')}°${String(m).padStart(2, '0')}'${s.toFixed(1).padStart(4, '0')}"${hemi}`;
   }
 
   function formatDMS(val, isLon) {
@@ -540,6 +576,7 @@
     estimateDeclination,
     parseCoord,
     formatDMS,
+    formatDMSPretty,
     toMorse,
     buildPointsIndex,
     computeSegmentGeo,

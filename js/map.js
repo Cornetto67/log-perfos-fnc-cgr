@@ -73,6 +73,16 @@
     focusStage: 1
   };
 
+  function fmtCoordHtml(lat, lon) {
+    if (!isValidLatLon(lat, lon)) return '';
+    const dms = (global.NavEngine && global.NavEngine.formatDMSPretty)
+      ? `${global.NavEngine.formatDMSPretty(lat, false)} &nbsp; ${global.NavEngine.formatDMSPretty(lon, true)}`
+      : `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+    return `<div style="font-family:monospace;font-size:11px;color:#0f172a;background:#f1f5f9;padding:2px 5px;border-radius:4px;margin:3px 0;">
+      <b>${dms}</b><br><span style="color:#64748b;font-size:10px;">${lat.toFixed(5)}°, ${lon.toFixed(5)}°</span>
+    </div>`;
+  }
+
   function isValidLatLon(lat, lon) {
     return typeof lat === 'number' && typeof lon === 'number' &&
       Number.isFinite(lat) && Number.isFinite(lon) &&
@@ -347,9 +357,11 @@
         am.bindPopup(`
           <div style="font-size:12px;line-height:1.35;">
             <strong>${icao}</strong> — ${p.desc || 'Aérodrome IFR'}<br>
+            ${fmtCoordHtml(p.lat, p.lon)}
             ${p.alt != null ? `Alt : <b>${p.alt} ft</b> • ` : ''}Procédures IFR : <b>${ifrAds[icao].length}</b>
             <div style="display:flex;gap:4px;margin-top:5px;flex-wrap:wrap;">
               <button type="button" class="btn btn-sm btn-danger" style="min-height:26px;font-size:11px;" data-action="gnss-direct-to" data-code="${icao}" data-lat="${p.lat}" data-lon="${p.lon}">D→ GO TO</button>
+              <button type="button" class="btn btn-sm" style="min-height:26px;font-size:11px;" data-action="edit-point-coord" data-code="${icao}" data-lat="${p.lat}" data-lon="${p.lon}">✏ Coord.</button>
               <button type="button" class="btn btn-sm btn-primary" style="min-height:26px;font-size:11px;" data-action="map-add-pt" data-stage="etape1" data-code="${icao}">+ Ét.1</button>
               <button type="button" class="btn btn-sm btn-success" style="min-height:26px;font-size:11px;" data-action="map-add-pt" data-stage="etape2" data-code="${icao}">+ Ét.2</button>
             </div>
@@ -490,13 +502,15 @@
               pm.bindPopup(`
                 <div style="font-size:12px;line-height:1.35;">
                   <strong style="color:${col};">${mk.code}</strong> <span style="color:#64748b;">(${mk.roleTag} • ${item.proc.n})</span><br>
+                  ${fmtCoordHtml(mk.lat, mk.lon)}
                   ${mk.mag != null ? `Rm : <b>${String(mk.mag).padStart(3, '0')}°</b>` : ''}
                   ${mk.dist != null ? ` • Dist : <b>${mk.dist} Nm</b>` : ''}
                   ${mk.altStr ? `<br>Alt : <b>${mk.altStr}</b>` : ''}
                   ${mk.vert ? `<br>Pente : <b>${mk.vert}</b>` : ''}
-                  <div style="display:flex;gap:4px;margin-top:6px;">
+                  <div style="display:flex;gap:4px;margin-top:6px;flex-wrap:wrap;">
                     <button type="button" class="btn btn-sm btn-primary" style="min-height:26px;font-size:11px;" data-action="open-proc-plate" data-key="${pKey}">📄 Fiche</button>
-                    <button type="button" class="btn btn-sm" style="min-height:26px;font-size:11px;" data-action="gnss-direct-to" data-code="${mk.code}" data-lat="${mk.lat}" data-lon="${mk.lon}">D→ Direct</button>
+                    <button type="button" class="btn btn-sm" style="min-height:26px;font-size:11px;" data-action="edit-point-coord" data-code="${mk.code}" data-lat="${mk.lat}" data-lon="${mk.lon}">✏ Coord.</button>
+                    <button type="button" class="btn btn-sm btn-danger" style="min-height:26px;font-size:11px;" data-action="gnss-direct-to" data-code="${mk.code}" data-lat="${mk.lat}" data-lon="${mk.lon}">D→ GO TO</button>
                   </div>
                 </div>
               `);
@@ -521,11 +535,13 @@
           <div style="font-size:12px;line-height:1.35;">
             <strong style="font-size:14px;">${p.code}</strong> <span style="color:#64748b;">(${p.info.type || 'WPT'} • ${stageLabel}${isDgmt ? ' Dgmt' : ''})</span><br>
             ${p.info.desc ? `<span>${p.info.desc}</span><br>` : ''}
+            ${fmtCoordHtml(p.info.lat, p.info.lon)}
             ${p.info.alt != null ? `Alt : <b>${p.info.alt} ft</b> • ` : ''}Déc : <b>${p.info.dec != null ? p.info.dec + '°' : '—'}</b>
             ${p.navaidFreq ? `<br><span style="color:#1d4ed8;font-family:monospace;">${p.navaidFreq} ${p.navaidMorse || ''}</span>` : ''}
             ${tr0Str}
-            <div style="margin-top:6px;">
-              <button type="button" class="btn btn-sm" style="min-height:26px;font-size:11px;" data-action="gnss-direct-to" data-code="${p.code}" data-lat="${p.info.lat}" data-lon="${p.info.lon}">D→ Direct-To</button>
+            <div style="display:flex;gap:4px;margin-top:6px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm btn-danger" style="min-height:26px;font-size:11px;" data-action="gnss-direct-to" data-code="${p.code}" data-lat="${p.info.lat}" data-lon="${p.info.lon}">D→ GO TO</button>
+              <button type="button" class="btn btn-sm" style="min-height:26px;font-size:11px;" data-action="edit-point-coord" data-code="${p.code}" data-lat="${p.info.lat}" data-lon="${p.info.lon}">✏ Coord.</button>
             </div>
           </div>
         `);
@@ -608,10 +624,12 @@
         <div style="font-size:12px;line-height:1.35;">
           <strong>${p[0]}</strong> <span style="color:#64748b;">(${t})</span><br>
           ${p[1] ? p[1] + '<br>' : ''}
+          ${fmtCoordHtml(lat, lon)}
           ${p[5] != null ? 'Alt: <b>' + p[5] + ' ft</b> • ' : ''}Déc: ${p[6] != null ? p[6] + '°' : '—'}
           ${p[7] ? `<br><span style="color:#1d4ed8;font-family:monospace;">${p[7]}${p[8] ? ' / ' + p[8] : ''}</span>` : ''}
           <div style="display:flex;gap:4px;margin-top:6px;flex-wrap:wrap;">
             <button type="button" class="btn btn-sm btn-danger" style="min-height:28px;font-size:11px;" data-action="gnss-direct-to" data-code="${p[0]}" data-lat="${lat}" data-lon="${lon}">D→ GO TO</button>
+            <button type="button" class="btn btn-sm" style="min-height:28px;font-size:11px;" data-action="edit-point-coord" data-code="${p[0]}" data-lat="${lat}" data-lon="${lon}">✏ Coord.</button>
             <button type="button" class="btn btn-sm btn-primary" style="min-height:28px;font-size:11px;" data-action="map-add-pt" data-stage="etape1" data-code="${p[0]}">+ Étape 1</button>
             <button type="button" class="btn btn-sm btn-success" style="min-height:28px;font-size:11px;" data-action="map-add-pt" data-stage="etape2" data-code="${p[0]}">+ Étape 2</button>
           </div>

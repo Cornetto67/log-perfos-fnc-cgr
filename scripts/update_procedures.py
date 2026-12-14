@@ -527,7 +527,7 @@ def process_aerodrome(icao, base_url, global_pts):
             ll = resolve_wp(lg['wp'])
             if ll:
                 resolved_count += 1
-                if lg['wp'] in local_coords and lg['wp'] not in global_pts:
+                if lg['wp'] in local_coords:
                     pt_key = f"{icao}:{lg['wp']}" if lg['wp'].startswith('RW') else lg['wp']
                     used_local_pts[pt_key] = [round(ll[0], 5), round(ll[1], 5)]
             d = lg['dist']
@@ -550,8 +550,9 @@ def process_aerodrome(icao, base_url, global_pts):
         missed_out = []
         for lg in pr.get('missed', []):
             ll = resolve_wp(lg['wp'])
-            if ll and lg['wp'] in local_coords and lg['wp'] not in global_pts:
-                used_local_pts[lg['wp']] = [round(ll[0], 5), round(ll[1], 5)]
+            if ll and lg['wp'] in local_coords:
+                pt_key = f"{icao}:{lg['wp']}" if lg['wp'].startswith('RW') else lg['wp']
+                used_local_pts[pt_key] = [round(ll[0], 5), round(ll[1], 5)]
             missed_out.append([lg['wp'], lg['path'], lg['mag'], lg['dist'], lg['altMin'], lg['altMax'], lg['vert']])
 
         # Keep only procedures with at least 2 resolved waypoints
@@ -605,7 +606,13 @@ def main():
                 order = {'SID': 0, 'STAR': 1, 'ILS': 2, 'RNP': 3, 'VOR': 4, 'NDB': 5}
                 plist.sort(key=lambda x: (order.get(x['t'], 9), x['r'], x['n']))
                 procs_by_ad[icao] = plist
-                extra_pts.update(lpts)
+                for pk, pval in lpts.items():
+                    if ':' in pk:
+                        extra_pts[pk] = pval
+                    elif pk in extra_pts and haversine_nm(extra_pts[pk][0], extra_pts[pk][1], pval[0], pval[1]) > 1.0:
+                        extra_pts[f"{icao}:{pk}"] = pval
+                    else:
+                        extra_pts[pk] = pval
                 total_procs += len(plist)
                 for p in plist:
                     counts[p['t']] = counts.get(p['t'], 0) + 1

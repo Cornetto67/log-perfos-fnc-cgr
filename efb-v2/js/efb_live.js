@@ -473,11 +473,21 @@
       `;
     }
 
+    const targetIcao = phase === 'dgmt' ? (navStage.dgmtCode || '') : (phase === 'arr' ? (navStage.arr || '') : (navStage.dep || ''));
+    const curMetar = (targetIcao && global.EfbWeather) ? global.EfbWeather.getMetar(targetIcao) : null;
+    const metarCatCol = curMetar && global.EfbWeather && global.EfbWeather.CAT_COLORS[curMetar.category]
+      ? global.EfbWeather.CAT_COLORS[curMetar.category].bg : '#475569';
+
     return `
-      <!-- Frozen Prep Guarantee + Reset Live Button -->
+      <!-- Frozen Prep Guarantee + METAR Quick Sync + Reset Live Button -->
       <div class="efb-lock-banner">
         <span>🔒 <strong>Prépa figée</strong> • Étape ${stageNum} : <b>${esc(navStage.dep || '—')} → ${esc(navStage.arr || '—')}</b>${hasDgmt && navStage.dgmtCode ? ` (Dég. ${esc(navStage.dgmtCode)})` : ''}</span>
-        <div class="flex-row" style="gap:6px;">
+        <div class="flex-row" style="gap:6px;flex-wrap:wrap;">
+          ${targetIcao && phase !== 'enroute' ? `
+            <button type="button" class="btn btn-sm" style="min-height:30px;background:${metarCatCol};color:#fff;border-color:${metarCatCol};"
+              data-action="qff-sync-metar-carton" data-icao="${esc(targetIcao)}" data-target="${phase}">
+              🌤 ${curMetar ? `${esc(curMetar.category)} ${curMetar.tempC != null ? curMetar.tempC + '°' : ''} Q${curMetar.qnhHpa || '—'} → Injecter` : `Charger METAR ${esc(targetIcao)}`}
+            </button>` : ''}
           ${liveSt.touched ? `<button type="button" class="btn btn-sm" style="min-height:30px;" data-efb-reset="1">↺ Valeurs Prépa</button>` : `<span class="pill pill-ok">Calé sur Prépa</span>`}
         </div>
       </div>
@@ -529,6 +539,15 @@
           <span class="efb-kpi-delta">Prépa : ${esc(monoDesPrep.text)}</span>
         </div>
       </div>
+
+      <!-- LIVE VERTICAL TERRAIN + ALTI STAB. N-1 PROFILE (En route mode!) -->
+      ${phase === 'enroute' ? `
+        <div class="card" style="background:#0b192c;border-color:#0ea5e9;padding:8px 10px;margin-bottom:10px;">
+          <div id="qff-carton-profile-slot" style="color:#7dd3fc;font-size:12px;text-align:center;padding:8px;">
+            ⏳ Chargement du profil relief SRTM + ALTI STAB. N-1…
+          </div>
+        </div>
+      ` : ''}
 
       <!-- COMPLETE LIVE CARTON IFR TABLE (Portrait, Side-by-Side Live vs Prépa) -->
       <div class="card">
@@ -622,15 +641,15 @@
   }
 
   // =========================================================================
-  // VIEW 2 : 📑 FICHES DU VOL & LOG THÉORIQUE FIGÉ (100 % Lecture Seule)
+  // VIEW 2 : 📑 FOREFLIGHT PLATES BINDER (Inline SIA / MIAC 2 PDF + Apple Pencil + Log Figé)
   // =========================================================================
-  function renderDocsAndFrozenLogView(stageNum, state, navAll, fPrep) {
+  function renderPlatesBinderView(stageNum, state, navAll, fPrep, activeBinderId) {
     const stageKey = stageNum === 1 ? 'etape1' : 'etape2';
     const nav = navAll[stageKey];
     const unit = navAll.unit;
     const activeProcs = global.ProcPlate ? global.ProcPlate.collectActiveProcedures(navAll) : [];
 
-    // Also find any local MIAC 2 PDFs for DEP / ARR / DGMT!
+    // Collect local MIAC 2 PDFs for DEP / ARR / DGMT
     const relevantIcaos = Array.from(new Set([nav.dep, nav.arr, nav.dgmtCode].filter(Boolean)));
     const localPdfs = [];
     if (global.Miac2Manager) {
@@ -641,109 +660,344 @@
       });
     }
 
-    const fmtFuel = v => v == null ? '—' : (unit === '%' ? `${Math.round(v)}%` : `${Math.round(v)} ${unit}`);
-
-    // Build compact portrait frozen Log rows
-    let logRows = '';
-    const pts = nav.main.points || [];
-    const segs = nav.main.segments || [];
-    pts.forEach((pt, i) => {
-      if (!pt || !pt.code) return;
-      const prevu = nav.mainTr0Prevu[i];
-      const mini = nav.mainTr0Mini[i];
-      logRows += `
-        <div class="efb-frozen-log-row">
-          <div>
-            <strong class="mono" style="font-size:14px;">${esc(pt.code)}</strong>
-            ${pt.navaidFreq ? `<span class="mono" style="font-size:11px;color:var(--accent);margin-left:5px;">${esc(pt.navaidFreq)}</span>` : ''}
-          </div>
-          <div class="mono center" style="font-weight:800;">${fmtFuel(prevu)}</div>
-          <div class="mono center text-danger" style="font-weight:800;">${fmtFuel(mini)}</div>
-          <div class="mono center" style="font-size:11px;color:var(--text-muted);">${pt.found ? '' : '⚠'}</div>
-          <div style="text-align:right;">
-            ${pt.found ? `<button type="button" class="btn btn-sm btn-danger" style="min-height:28px;padding:2px 8px;font-size:11px;" data-action="efb-goto-and-map" data-code="${esc(pt.code)}" data-lat="${pt.lat}" data-lon="${pt.lon}">D→</button>` : ''}
-          </div>
-        </div>`;
-
-      if (i < segs.length && segs[i] && segs[i].valid) {
-        const s = segs[i];
-        const stLeg = state[stageKey].legs[i] || {};
-        logRows += `
-          <div class="efb-frozen-log-row is-leg">
-            <div>Rm <b>${String(Math.round(s.rmDisp)).padStart(3, '0')}°</b> · Cm <b>${String(Math.round(s.cmDisp)).padStart(3, '0')}°</b></div>
-            <div class="center"><b>${Math.round(s.distTotal)} Nm</b>${s.distSupp ? ' <span style="font-size:10px;">(+' + s.distSupp + ')</span>' : ''}</div>
-            <div class="center"><b>${Math.round(s.tc)}'</b></div>
-            <div class="center">−${fmtFuel(s.tr0)}</div>
-            <div style="text-align:right;font-size:11px;">${esc(stLeg.altPrev || '')}${stLeg.altMini ? ' / <span class="text-danger">' + esc(stLeg.altMini) + '</span>' : ''}</div>
-          </div>`;
-      }
+    // Build binder tabs list
+    const tabs = [];
+    activeProcs.forEach(it => {
+      tabs.push({ id: 'proc:' + it.key, kind: 'proc', icon: it.icon, label: `${it.obj.icao} ${it.obj.proc.n}`, col: it.col, data: it });
     });
+    localPdfs.forEach(pf => {
+      tabs.push({ id: 'pdf:' + pf.id, kind: 'pdf', icon: '🎖', label: `${pf.icao || 'MIAC2'} ${pf.name.replace(/\.pdf$/i, '')}`, col: '#b45309', data: pf });
+    });
+    tabs.push({ id: 'log', kind: 'log', icon: '🔒', label: `Log Figé Ét.${stageNum}`, col: '#0a84ff' });
+    tabs.push({ id: 'vfr', kind: 'vfr', icon: '🌤', label: `Carton VFR`, col: '#30d158' });
 
-    return `
-      <!-- 1. POCHETTE FICHES PROCÉDURES & PDF MIAC 2 -->
-      <div class="card">
-        <div class="card-header navy-hdr">
-          <span>📑 Fiches de Procédures &amp; PDF MIAC 2 du Vol (100 % Hors-ligne)</span>
-          <span class="mono" style="font-size:11.5px;">${relevantIcaos.join(' · ') || '—'}</span>
-        </div>
-        <div class="card-body">
-          ${activeProcs.length ? `
-            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin-bottom:${localPdfs.length ? '10px' : '0'};">
-              ${activeProcs.map(it => `
-                <button type="button" class="btn" style="justify-content:flex-start;min-height:46px;border-left:4px solid ${it.col};text-align:left;"
-                  data-action="open-proc-plate" data-key="${esc(it.key)}">
-                  <div>
-                    <div style="font-size:12.5px;font-weight:800;">${it.icon} ${esc(it.obj.icao)} — ${esc(it.obj.proc.n)}</div>
-                    <div style="font-size:10.5px;color:var(--text-muted);">${esc(it.stLabel)} · ${it.obj.procNm} Nm (+${it.obj.extraNm} Nm) ${it.obj.proc.source === 'MIAC2' ? '· 🎖 MIAC 2' : '· SIA'}</div>
-                  </div>
-                </button>
-              `).join('')}
-            </div>
-          ` : `<div style="font-size:12.5px;color:var(--text-muted);margin-bottom:${localPdfs.length ? '10px' : '0'};">Aucune procédure SID / STAR / Percée insérée sur cette étape.</div>`}
+    const curTab = tabs.find(t => t.id === activeBinderId) || tabs[0];
 
-          ${localPdfs.length ? `
-            <div style="border-top:1px solid var(--border);padding-top:8px;">
-              <div style="font-size:11px;font-weight:800;text-transform:uppercase;color:var(--text-muted);margin-bottom:6px;">🎖 Fiches PDF MIAC 2 locales (${relevantIcaos.join(', ')})</div>
-              <div class="flex-row" style="gap:6px;flex-wrap:wrap;">
-                ${localPdfs.map(pf => `
-                  <button type="button" class="btn btn-sm" style="background:#b45309;color:#fff;border-color:#b45309;min-height:38px;" data-action="miac2-open-pdf" data-pdf-id="${esc(pf.id)}">
-                    📑 ${esc(pf.icao)} · ${esc(pf.name)}
-                  </button>
-                `).join('')}
+    let stageHtml = '';
+    if (curTab.kind === 'proc') {
+      const it = curTab.data;
+      const p = it.obj;
+      const planSvg = global.ProcPlate.renderPlanViewSvg(p, it.col);
+      const profSvg = global.ProcPlate.renderProfileSvg(p, it.col);
+      const linkedPdf = (p.proc && p.proc.pdfId && global.Miac2Manager) ? global.Miac2Manager.getPdfMeta(p.proc.pdfId) : null;
+      const pdfUrl = p.proc && p.proc.u ? p.proc.u : '';
+
+      stageHtml = `
+        <div class="qff-plate-stage" data-qff-binder-key="plate_${esc(p.icao + '_' + p.proc.n)}">
+          <div class="qff-plate-stage-hdr">
+            <div>
+              <span class="plate-badge" style="background:${it.col};">${it.icon} ${esc(it.tag)} · ${esc(it.stLabel)}</span>
+              <strong style="margin-left:6px;font-size:13.5px;color:#fff;">${esc(p.icao)} — ${esc(p.proc.n)}</strong>
+              ${p.proc.r ? `<span class="plate-rwy" style="margin-left:4px;">${esc(p.proc.r)}</span>` : ''}
+              <div style="font-size:11px;color:#94a3b8;margin-top:3px;">
+                ${p.procNm} Nm (+${p.extraNm} Nm Log) · ${p.proc.source === 'MIAC2' ? '🎖 MIAC 2 / Couche Locale' : 'eAIP France SIA'}
               </div>
             </div>
-          ` : ''}
-        </div>
-      </div>
+            <div class="flex-row" style="gap:5px;flex-wrap:wrap;">
+              ${linkedPdf ? `<button type="button" class="btn btn-sm" style="background:#b45309;color:#fff;border-color:#b45309;" data-action="miac2-open-pdf" data-pdf-id="${esc(linkedPdf.id)}">🎖 PDF MIAC 2</button>` : ''}
+              ${pdfUrl ? `<a href="${esc(pdfUrl)}" target="_blank" rel="noopener" class="btn btn-sm btn-primary">📑 SIA PDF ↗</a>` : ''}
+              <button type="button" class="btn btn-sm" data-action="open-proc-plate" data-key="${esc(it.key)}">⤢ Plein écran</button>
+            </div>
+          </div>
+          <div id="qff-inline-annot-slot" class="qff-annot-slot"></div>
+          <div id="qff-inline-annot-host" style="padding:10px;background:#f8fafc;color:#0f172a;position:relative;">
+            ${planSvg}
+            ${profSvg ? `<div style="margin-top:8px;">${profSvg}</div>` : ''}
+            <div class="table-wrap" style="margin-top:10px;border:1px solid #cbd5e1;border-radius:8px;overflow:auto;">
+              <table class="proc-legs-table">
+                <thead>
+                  <tr><th>#</th><th>Point</th><th>Leg</th><th>Rm</th><th>Dist</th><th>Altitude</th><th>Pente</th></tr>
+                </thead>
+                <tbody>
+                  ${(p.legsDetail || []).map((lg, idx) => `
+                    <tr>
+                      <td class="center mono">${idx + 1}</td>
+                      <td class="mono" style="font-weight:800;">${esc(lg.wp)}</td>
+                      <td class="center mono" style="color:#64748b;">${esc(lg.path)}</td>
+                      <td class="center mono">${lg.mag != null ? String(lg.mag).padStart(3, '0') + '°' : '—'}</td>
+                      <td class="center mono">${lg.dist != null ? lg.dist + ' Nm' : '—'}</td>
+                      <td class="center mono" style="font-weight:700;">${esc(lg.altStr || '—')}</td>
+                      <td class="center mono" style="color:${it.col};font-weight:700;">${esc(lg.vert || '')}</td>
+                    </tr>`).join('')}
+                </tbody>
+              </table>
+            </div>
+            ${p.missedLegs && p.missedLegs.length ? `
+              <div class="plate-missed-box" style="margin-top:8px;">
+                <strong style="color:#be185d;">↩ API :</strong>
+                ${p.missedLegs.map(ml => `<b>${esc(ml.wp)}</b>${ml.altStr ? ' [' + esc(ml.altStr) + ']' : ''}`).join(' → ')}
+              </div>` : ''}
+          </div>
+        </div>`;
+    } else if (curTab.kind === 'pdf') {
+      const pf = curTab.data;
+      stageHtml = `
+        <div class="qff-plate-stage" data-qff-binder-key="miac2pdf_${esc(pf.id)}">
+          <div class="qff-plate-stage-hdr">
+            <div>
+              <span class="plate-badge" style="background:#b45309;">🎖 MIAC 2 LOCAL</span>
+              <strong style="margin-left:6px;color:#fff;">${esc(pf.icao ? pf.icao + ' — ' : '')}${esc(pf.name)}</strong>
+            </div>
+            <div class="flex-row" style="gap:5px;">
+              <button type="button" class="btn btn-sm btn-primary" data-action="miac2-open-pdf" data-pdf-id="${esc(pf.id)}">⤢ Plein écran / iPad</button>
+            </div>
+          </div>
+          <div id="qff-inline-annot-slot" class="qff-annot-slot"></div>
+          <div id="qff-inline-annot-host" style="position:relative;min-height:540px;background:#1e293b;">
+            <div id="qff-inline-pdf-slot" data-pdf-id="${esc(pf.id)}" style="height:560px;display:flex;align-items:center;justify-content:center;color:#94a3b8;">
+              Chargement du PDF MIAC 2 hors-ligne…
+            </div>
+          </div>
+        </div>`;
+    } else if (curTab.kind === 'vfr') {
+      stageHtml = `
+        <div class="qff-plate-stage" style="padding:10px;">
+          ${global.ViewsExtra ? global.ViewsExtra.renderCartonVFR(stageNum, state, fPrep) : ''}
+        </div>`;
+    } else {
+      // Frozen Read-Only Log
+      const fmtFuel = v => v == null ? '—' : (unit === '%' ? `${Math.round(v)}%` : `${Math.round(v)} ${unit}`);
+      let logRows = '';
+      const pts = nav.main.points || [];
+      const segs = nav.main.segments || [];
+      pts.forEach((pt, i) => {
+        if (!pt || !pt.code) return;
+        const prevu = nav.mainTr0Prevu[i];
+        const mini = nav.mainTr0Mini[i];
+        logRows += `
+          <div class="efb-frozen-log-row">
+            <div>
+              <strong class="mono" style="font-size:14px;color:#fff;">${esc(pt.code)}</strong>
+              ${pt.navaidFreq ? `<span class="mono" style="font-size:11px;color:#38bdf8;margin-left:5px;">${esc(pt.navaidFreq)}</span>` : ''}
+            </div>
+            <div class="mono center" style="font-weight:800;">${fmtFuel(prevu)}</div>
+            <div class="mono center" style="font-weight:800;color:#ff453a;">${fmtFuel(mini)}</div>
+            <div class="mono center" style="font-size:11px;color:#94a3b8;">${pt.found ? '' : '⚠'}</div>
+            <div style="text-align:right;">
+              ${pt.found && pt.info ? `<button type="button" class="btn btn-sm btn-danger" style="min-height:28px;padding:2px 8px;font-size:11px;" data-action="efb-goto-and-map" data-code="${esc(pt.code)}" data-lat="${pt.info.lat}" data-lon="${pt.info.lon}">D→</button>` : ''}
+            </div>
+          </div>`;
+        if (i < segs.length && segs[i] && segs[i].valid) {
+          const s = segs[i];
+          const stLeg = state[stageKey].legs[i] || {};
+          logRows += `
+            <div class="efb-frozen-log-row is-leg">
+              <div>Rm <b>${String(Math.round(s.rmDisp)).padStart(3, '0')}°</b> · Cm <b>${String(Math.round(s.cmDisp)).padStart(3, '0')}°</b></div>
+              <div class="center"><b>${Math.round(s.distTotal)} Nm</b>${s.distSupp ? ' <span style="font-size:10px;">(+' + s.distSupp + ')</span>' : ''}</div>
+              <div class="center"><b>${Math.round(s.tc)}'</b></div>
+              <div class="center">−${fmtFuel(s.tr0)}</div>
+              <div style="text-align:right;font-size:11px;">${esc(stLeg.altPrev || '')}${stLeg.altMini ? ' / <span style="color:#ff453a;">' + esc(stLeg.altMini) + '</span>' : ''}</div>
+            </div>`;
+        }
+      });
 
-      <!-- 2. LOG THÉORIQUE FIGÉ (READ-ONLY) -->
-      <div class="card">
-        <div class="card-header">
-          <span>🔒 Log Théorique Figé — Étape ${stageNum} (${esc(nav.dep || '—')} → ${esc(nav.arr || '—')})</span>
-          <span class="mono" style="font-size:12px;">${Math.round(nav.main.totals.dist)} Nm · ${Math.round(nav.main.totals.tc)}' · Vp ${state[stageKey].vp}kt</span>
-        </div>
-        <div class="card-body" style="padding:0;">
-          <div class="efb-frozen-log-row" style="background:var(--surface-alt);font-size:10.5px;font-weight:800;text-transform:uppercase;color:var(--text-muted);">
+      stageHtml = `
+        <div class="qff-plate-stage">
+          <div class="qff-plate-stage-hdr">
+            <strong style="color:#fff;">🔒 Log Théorique Figé — Étape ${stageNum} (${esc(nav.dep || '—')} → ${esc(nav.arr || '—')})</strong>
+            <span class="mono" style="font-size:12px;color:#38bdf8;">${Math.round(nav.main.totals.dist)} Nm · ${Math.round(nav.main.totals.tc)}' · Vp ${state[stageKey].vp}kt</span>
+          </div>
+          <div class="efb-frozen-log-row" style="background:#101826;font-size:10px;font-weight:800;text-transform:uppercase;color:#94a3b8;">
             <div>Point / Branche</div>
             <div class="center">TR0 Prév / Dist</div>
             <div class="center">TR0 Mini / Tc</div>
             <div class="center">Conso</div>
             <div style="text-align:right;">Direct / Alt</div>
           </div>
-          ${logRows || '<div style="padding:14px;text-align:center;color:var(--text-muted);">Aucun point préparé sur cette étape.</div>'}
+          ${logRows || '<div style="padding:18px;text-align:center;color:#94a3b8;">Aucun point préparé sur cette étape.</div>'}
+        </div>`;
+    }
+
+    return `
+      <!-- ForeFlight Plates Binder Tab Strip -->
+      <div class="flex-between" style="gap:6px;margin-bottom:6px;flex-wrap:wrap;">
+        <div class="qff-binder-tabs" style="flex:1;padding-bottom:0;">
+          ${tabs.map(t => `
+            <button type="button" class="qff-binder-tab ${t.id === curTab.id ? 'active' : ''}" data-qff-binder-tab="${esc(t.id)}">
+              <span>${t.icon}</span><span>${esc(t.label)}</span>
+            </button>
+          `).join('')}
         </div>
+        <button type="button" class="btn btn-sm" style="background:#b45309;color:#fff;border-color:#b45309;min-height:34px;" data-action="miac2-import-pdfs">+ PDF MIAC 2</button>
+      </div>
+      ${stageHtml}
+    `;
+  }
+
+  function renderDocsAndFrozenLogView(stageNum, state, navAll, fPrep) {
+    return renderPlatesBinderView(stageNum, state, navAll, fPrep, null);
+  }
+
+  // =========================================================================
+  // VIEW 3 : 📋 NAVLOG FIGÉ + MTO VOL + DÉGAGEMENT (ForeFlight NavLog Tab)
+  // =========================================================================
+  function renderNavLogView(stageNum, state, navAll, fPrep) {
+    const stageKey = stageNum === 1 ? 'etape1' : 'etape2';
+    const nav = navAll[stageKey];
+    const unit = navAll.unit;
+    const fmtFuel = v => v == null ? '—' : (unit === '%' ? `${Math.round(v)}%` : `${Math.round(v)} ${unit}`);
+    const adCodes = Array.from(new Set([nav.dep, nav.arr, nav.dgmtCode].filter(Boolean)));
+
+    const renderBlockRows = (pts, segs, tr0P, tr0M, legsArr) => {
+      let html = '';
+      (pts || []).forEach((pt, i) => {
+        if (!pt || !pt.code) return;
+        html += `
+          <div class="efb-frozen-log-row">
+            <div>
+              <strong class="mono" style="font-size:14px;color:#fff;">${esc(pt.code)}</strong>
+              ${pt.navaidFreq ? `<span class="mono" style="font-size:11px;color:#38bdf8;margin-left:5px;">${esc(pt.navaidFreq)}</span>` : ''}
+            </div>
+            <div class="mono center" style="font-weight:800;">${fmtFuel(tr0P[i])}</div>
+            <div class="mono center" style="font-weight:800;color:#ff453a;">${fmtFuel(tr0M[i])}</div>
+            <div class="mono center" style="font-size:11px;color:#94a3b8;">${pt.found ? '' : '⚠'}</div>
+            <div style="text-align:right;">
+              ${pt.found && pt.info ? `<button type="button" class="btn btn-sm btn-danger" style="min-height:28px;padding:2px 8px;font-size:11px;" data-action="efb-goto-and-map" data-code="${esc(pt.code)}" data-lat="${pt.info.lat}" data-lon="${pt.info.lon}">D→</button>` : ''}
+            </div>
+          </div>`;
+        if (i < segs.length && segs[i] && segs[i].valid) {
+          const s = segs[i];
+          const stLeg = (legsArr && legsArr[i]) || {};
+          html += `
+            <div class="efb-frozen-log-row is-leg">
+              <div>Rm <b>${String(Math.round(s.rmDisp)).padStart(3, '0')}°</b> · Cm <b>${String(Math.round(s.cmDisp)).padStart(3, '0')}°</b></div>
+              <div class="center"><b>${Math.round(s.distTotal)} Nm</b>${s.distSupp ? ' <span style="font-size:10px;">(+' + s.distSupp + ')</span>' : ''}</div>
+              <div class="center"><b>${Math.round(s.tc)}'</b></div>
+              <div class="center">−${fmtFuel(s.tr0)}</div>
+              <div style="text-align:right;font-size:11px;">${esc(stLeg.altPrev || '')}${stLeg.altMini ? ' / <span style="color:#ff453a;">' + esc(stLeg.altMini) + '</span>' : ''}</div>
+            </div>`;
+        }
+      });
+      return html;
+    };
+
+    const metarCards = adCodes.map(code => {
+      const m = global.EfbWeather ? global.EfbWeather.getMetar(code) : null;
+      const cat = m && global.EfbWeather.CAT_COLORS[m.category] ? global.EfbWeather.CAT_COLORS[m.category] : { bg: '#475569', label: '—' };
+      return `
+        <div class="efb-note-box" style="border-left:4px solid ${cat.bg};">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px;">
+            <strong style="color:#fff;font-size:12px;margin:0;">${esc(code)}</strong>
+            <span style="background:${cat.bg};color:#fff;font-size:9.5px;font-weight:800;padding:1px 6px;border-radius:8px;">${esc(cat.label)} ${m && m.timeZ ? m.timeZ : ''}</span>
+          </div>
+          <div class="mono" style="font-size:11px;color:#cbd5e1;word-break:break-word;">${m ? esc(m.raw) : 'Pas de METAR en cache'}</div>
+        </div>`;
+    }).join('');
+
+    return `
+      <!-- Briefing METAR du vol -->
+      ${adCodes.length ? `
+        <div class="card" style="margin-bottom:10px;">
+          <div class="card-header">
+            <span>🌤 Briefing METAR — ${adCodes.join(' · ')}</span>
+            <button type="button" class="btn btn-sm btn-primary" data-action="qff-refresh-metars" style="min-height:28px;">🔄 Actualiser MTO</button>
+          </div>
+          <div class="card-body" style="padding:8px;display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px;">
+            ${metarCards}
+          </div>
+        </div>` : ''}
+
+      <!-- Log Théorique Figé -->
+      <div class="qff-plate-stage" style="margin-bottom:10px;">
+        <div class="qff-plate-stage-hdr">
+          <strong style="color:#fff;">🔒 NavLog Figé — Étape ${stageNum} (${esc(nav.dep || '—')} → ${esc(nav.arr || '—')})</strong>
+          <span class="mono" style="font-size:12px;color:#38bdf8;">${Math.round(nav.main.totals.dist)} Nm · ${Math.round(nav.main.totals.tc)}' · Vp ${state[stageKey].vp}kt</span>
+        </div>
+        <div class="efb-frozen-log-row" style="background:#101826;font-size:10px;font-weight:800;text-transform:uppercase;color:#94a3b8;">
+          <div>Point / Branche</div>
+          <div class="center">TR0 Prév / Dist</div>
+          <div class="center">TR0 Mini / Tc</div>
+          <div class="center">Conso</div>
+          <div style="text-align:right;">Direct / Alt</div>
+        </div>
+        ${renderBlockRows(nav.main.points, nav.main.segments, nav.mainTr0Prevu, nav.mainTr0Mini, state[stageKey].legs) || '<div style="padding:18px;text-align:center;color:#94a3b8;">Aucun point préparé sur cette étape.</div>'}
       </div>
 
-      <!-- 3. RÉFÉRENCE RAPIDE CARTON VFR -->
-      <details class="card" style="padding:0;">
-        <summary class="card-header" style="cursor:pointer;list-style:none;">
-          <span>🌤 Carton Perfo VFR — Étape ${stageNum} (touchez pour déplier)</span>
-          <span style="font-size:12px;">▾</span>
+      <!-- Bloc Dégagement Figé -->
+      ${nav.hasDgmt ? `
+        <div class="qff-plate-stage" style="margin-bottom:10px;">
+          <div class="qff-plate-stage-hdr">
+            <strong style="color:#ff9f0a;">↪ Dégagement — ${esc(nav.arr || '—')} → ${esc(nav.dgmtCode || 'DGMT')}</strong>
+            <span class="mono" style="font-size:12px;color:#ff9f0a;">${Math.round(nav.dgmt.totals.dist)} Nm · ${Math.round(nav.dgmt.totals.tc)}'</span>
+          </div>
+          ${renderBlockRows(nav.dgmt.points, nav.dgmt.segments, nav.dgmtTr0Prevu, nav.dgmtTr0Mini, state[stageKey].dgmtLegs)}
+        </div>` : ''}
+
+      <!-- Carton VFR repliable -->
+      <details class="qff-plate-stage" style="padding:0;">
+        <summary class="qff-plate-stage-hdr" style="cursor:pointer;list-style:none;">
+          <strong style="color:#fff;">🌤 Carton Perfo VFR — Étape ${stageNum}</strong>
+          <span style="color:#94a3b8;">▾</span>
         </summary>
-        <div class="card-body" style="padding:8px;">
+        <div style="padding:10px;">
           ${global.ViewsExtra ? global.ViewsExtra.renderCartonVFR(stageNum, state, fPrep) : ''}
         </div>
       </details>
+    `;
+  }
+
+  // =========================================================================
+  // VIEW 4 : ⋯ MORE — LIAISON AUTOMATIQUE PRÉPA + MIAC 2 + AIRAC + SYNC
+  // =========================================================================
+  function renderMoreHubView(state, navAll, db, syncCfg, moreSub, ui, ptsIndex) {
+    const sub = moreSub || 'link';
+    const e1 = navAll.etape1, e2 = navAll.etape2;
+    const hasTok = !!(syncCfg && syncCfg.token && syncCfg.token.length >= 10);
+    const fmtDate = iso => iso ? String(iso).replace('T', ' ').slice(0, 16) + 'Z' : 'Jamais';
+
+    let body = '';
+    if (sub === 'miac2' && global.Miac2Manager) {
+      body = global.Miac2Manager.renderManagerView(db.miac2Procs || [], ui, ptsIndex);
+    } else if (sub === 'points' && global.ViewsExtra) {
+      body = global.ViewsExtra.renderPointsManager(db.points, ui, {
+        meta: db.airacMeta, airacCount: db.airacLayer.length, localCount: db.localLayer.length
+      });
+    } else {
+      body = `
+        <div class="qff-plate-stage" style="margin-bottom:10px;">
+          <div class="qff-plate-stage-hdr">
+            <strong style="color:#fff;">🔗 Liaison Automatique avec l'Appli Préparation</strong>
+            <span class="pill pill-ok">Partage local temps réel actif</span>
+          </div>
+          <div style="padding:12px;">
+            <div style="font-size:12.5px;color:#cbd5e1;line-height:1.5;margin-bottom:12px;">
+              <b>QuasiForeFlight</b> est votre EFB pur cockpit (lecture seule sur la prépa). Il récupère automatiquement votre vol préparé dans l'application <b>Log + Perfos FENNEC</b> :
+              <ul style="margin:6px 0 0;padding-left:18px;">
+                <li><b>Sur le même appareil (iPad / PC) :</b> synchronisation <b>instantanée et automatique</b> dès que vous modifiez votre prépa.</li>
+                <li><b>Depuis votre PC vers l'iPad :</b> récupération en 1 tap (et vérification automatique au lancement en Wi-Fi) via votre cloud privé <b>☁️ Sync</b>.</li>
+              </ul>
+            </div>
+
+            <div class="efb-notes-grid" style="margin-bottom:12px;">
+              <div class="efb-note-box">
+                <strong>Vol Préparé Actif (Étape 1)</strong>
+                <span class="mono" style="font-size:14px;font-weight:800;color:#38bdf8;">${esc(e1.dep || '—')} → ${esc(e1.arr || '—')}</span>
+                <div style="font-size:11px;color:#94a3b8;margin-top:2px;">${Math.round(e1.main.totals.dist)} Nm · ${Math.round(e1.main.totals.tc)}' · ${esc(e1.regime)}${e1.hasDgmt ? ' · Dég. ' + esc(e1.dgmtCode) : ''}</div>
+              </div>
+              <div class="efb-note-box">
+                <strong>Étape 2 &amp; Appareil</strong>
+                <span class="mono" style="font-size:13px;font-weight:800;color:#fff;">${e2.hasRoute ? esc(e2.dep + ' → ' + e2.arr) : 'Aucune Étape 2'}</span>
+                <div style="font-size:11px;color:#94a3b8;margin-top:2px;">${esc(state.aircraftType)} · Dernière sync vol : ${esc(fmtDate(syncCfg && syncCfg.lastFlightAt))}</div>
+              </div>
+            </div>
+
+            <div class="flex-row" style="gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-primary" data-action="qff-pull-prepa-now" style="min-height:42px;">🔄 Récupérer ma Prépa maintenant (Local + Cloud PC)</button>
+              <a href="../index.html" class="btn btn-success" style="min-height:42px;text-decoration:none;">📐 Ouvrir l'Appli Préparation (Log / Perfos / PDF) ↗</a>
+              <button type="button" class="btn" id="btn-more-open-sync" style="min-height:42px;">☁️ Réglages Sync ${hasTok ? '(Connecté)' : '(Configurer clé)'}</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    return `
+      <div class="qff-binder-tabs" style="margin-bottom:4px;">
+        <button type="button" class="qff-binder-tab ${sub === 'link' ? 'active' : ''}" data-qff-more-sub="link">🔗 Liaison Prépa</button>
+        <button type="button" class="qff-binder-tab ${sub === 'miac2' ? 'active' : ''}" data-qff-more-sub="miac2">🎖 MIAC 2 (${(db.miac2Procs || []).length})</button>
+        <button type="button" class="qff-binder-tab ${sub === 'points' ? 'active' : ''}" data-qff-more-sub="points">📡 Base AIRAC / Points</button>
+      </div>
+      ${body}
     `;
   }
 
@@ -756,6 +1010,9 @@
     pctToL,
     lToPct,
     renderCartonLiveView,
+    renderPlatesBinderView,
+    renderNavLogView,
+    renderMoreHubView,
     renderDocsAndFrozenLogView
   };
 })(window);

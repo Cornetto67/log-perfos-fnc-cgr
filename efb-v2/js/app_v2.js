@@ -223,13 +223,16 @@
   let efbLive = global.EfbLive ? global.EfbLive.loadAllLive() : {};
 
   const ui = {
-    mode: 'prepa',       // 'prepa' | 'efb' | 'bases'
+    qffTab: 'maps',      // Pure ForeFlight 5-Tab Bottom Bar: 'maps' | 'plates' | 'live' | 'navlog' | 'more'
+    binderId: '',        // Selected plate/PDF/log tab inside Plates Binder
+    moreSub: 'link',     // 'link' | 'miac2' | 'points'
+    mode: 'efb',         // synced helper
     stage: 1,            // 1 | 2
-    prepaTab: 'nav',     // 'nav' | 'perfo' | 'cartons' | 'fpl'
-    perfoSub: 'std',     // 'std' | 'cieh' | 'volform'
-    cartonSub: 'ifr',    // 'ifr' | 'vfr' | 'vierge'
-    efbTab: 'carton',    // 'map' | 'carton' | 'docs'
-    basesTab: 'trajets', // 'trajets' | 'points' | 'miac2' | 'machines'
+    prepaTab: 'nav',
+    perfoSub: 'std',
+    cartonSub: 'ifr',
+    efbTab: 'map',
+    basesTab: 'miac2',
     tab: 'etape1',
     ciehCol: 0,
     showJdn: false,
@@ -393,65 +396,44 @@
   }
 
   function syncLegacyTab() {
-    if (ui.mode === 'prepa') {
-      if (ui.prepaTab === 'nav') ui.tab = ui.stage === 1 ? 'etape1' : 'etape2';
-      else if (ui.prepaTab === 'perfo') {
-        if (ui.perfoSub === 'cieh') ui.tab = ui.stage === 1 ? 'perfo_cieh_1' : 'perfo_cieh_2';
-        else if (ui.perfoSub === 'volform') ui.tab = ui.stage === 1 ? 'vol_form_1' : 'vol_form_2';
-        else ui.tab = ui.stage === 1 ? 'perfo1' : 'perfo2';
-      } else if (ui.prepaTab === 'cartons') {
-        if (ui.cartonSub === 'vfr') ui.tab = ui.stage === 1 ? 'carton_vfr_1' : 'carton_vfr_2';
-        else if (ui.cartonSub === 'vierge') ui.tab = 'log_vierge';
-        else ui.tab = ui.stage === 1 ? 'carton_ifr_1' : 'carton_ifr_2';
-      } else if (ui.prepaTab === 'fpl') ui.tab = 'fpl';
-    } else if (ui.mode === 'bases') {
-      ui.tab = ui.basesTab;
-    }
+    ui.mode = 'efb';
+    ui.efbTab = ui.qffTab === 'maps' ? 'map' : (ui.qffTab === 'live' ? 'carton' : 'docs');
   }
 
   function renderTopBar() {
     syncLegacyTab();
-    document.documentElement.classList.toggle('night-mode', ui.nightMode);
-    document.body.classList.toggle('night-mode', ui.nightMode);
-    document.body.classList.toggle('mode-prepa', ui.mode === 'prepa');
-    document.body.classList.toggle('mode-efb', ui.mode === 'efb');
-    document.body.classList.toggle('mode-bases', ui.mode === 'bases');
-    document.body.classList.toggle('efb-tab-map', ui.mode === 'efb' && ui.efbTab === 'map');
+    // QuasiForeFlight is 100 % Dark Aviation Cockpit UI across all 5 EFB tabs!
+    document.documentElement.classList.add('night-mode');
+    document.body.classList.add('night-mode', 'qff-dark-cockpit');
+    document.body.classList.toggle('qff-tab-maps', ui.qffTab === 'maps');
+    document.body.classList.toggle('qff-tab-plates', ui.qffTab === 'plates');
+    document.body.classList.toggle('qff-tab-live', ui.qffTab === 'live');
+    document.body.classList.toggle('qff-tab-navlog', ui.qffTab === 'navlog');
+    document.body.classList.toggle('qff-tab-more', ui.qffTab === 'more');
 
-    const acSel = document.getElementById('top-aircraft');
-    if (acSel) {
-      acSel.innerHTML = db.aircraft.map(a =>
-        `<option value="${global.ViewsCore.esc(a.name)}" ${a.name === state.aircraftType ? 'selected' : ''}>${global.ViewsCore.esc(a.name)}</option>`
-      ).join('');
+    const topbar = document.getElementById('qff-topbar');
+    if (topbar) topbar.classList.toggle('hidden', ui.qffTab === 'maps');
+
+    const tbTitle = document.getElementById('qff-tb-title');
+    if (tbTitle) {
+      const titles = {
+        maps: 'QuasiForeFlight',
+        plates: '📑 Plates',
+        live: '⚡ IFR Live',
+        navlog: '📋 NavLog',
+        more: '⋯ Liaison Prépa & Bases'
+      };
+      tbTitle.textContent = titles[ui.qffTab] || 'QuasiForeFlight';
     }
-
-    document.querySelectorAll('.v2-mode-btn').forEach(b => b.classList.toggle('active', b.dataset.v2Mode === ui.mode));
-    document.querySelectorAll('.v2-st-btn').forEach(b => b.classList.toggle('active', Number(b.dataset.v2Stage) === ui.stage));
 
     const stageWrap = document.getElementById('v2-stage-switch');
-    if (stageWrap) stageWrap.style.display = ui.mode === 'bases' ? 'none' : '';
+    if (stageWrap) stageWrap.style.display = ui.qffTab === 'more' ? 'none' : '';
+    document.querySelectorAll('[data-v2-stage]').forEach(b => b.classList.toggle('active', Number(b.dataset.v2Stage) === ui.stage));
 
-    const subPrepa = document.getElementById('v2-subnav-prepa');
-    const subBases = document.getElementById('v2-subnav-bases');
-    const efbDock = document.getElementById('v2-efb-dock');
-    if (subPrepa) subPrepa.classList.toggle('hidden', ui.mode !== 'prepa');
-    if (subBases) subBases.classList.toggle('hidden', ui.mode !== 'bases');
-    if (efbDock) efbDock.classList.toggle('hidden', ui.mode !== 'efb');
+    const center = document.getElementById('qff-tb-center');
+    if (center) center.innerHTML = '';
 
-    document.querySelectorAll('[data-prepa-tab]').forEach(b => b.classList.toggle('active', b.dataset.prepaTab === ui.prepaTab));
-    document.querySelectorAll('[data-bases-tab]').forEach(b => b.classList.toggle('active', b.dataset.basesTab === ui.basesTab));
-    document.querySelectorAll('[data-efb-tab]').forEach(b => b.classList.toggle('active', b.dataset.efbTab === ui.efbTab));
-
-    const nightBtn = document.getElementById('btn-night');
-    if (nightBtn) nightBtn.textContent = ui.nightMode ? '☀' : '🌙';
-
-    const airacBtn = document.getElementById('top-airac-badge');
-    if (airacBtn && global.AiracEngine) {
-      const st = global.AiracEngine.evaluateMetaStatus(db.airacMeta);
-      const cyc = (db.airacMeta && db.airacMeta.cycle) || st.currentCycle.id;
-      airacBtn.textContent = st.state === 'ok' ? `AIRAC ${cyc}` : `AIRAC ${cyc} ⚠`;
-      airacBtn.classList.toggle('warn', st.state !== 'ok');
-    }
+    document.querySelectorAll('[data-qff-tab]').forEach(b => b.classList.toggle('active', b.dataset.qffTab === ui.qffTab));
   }
 
   function renderMainV2(models) {
@@ -460,67 +442,25 @@
     const stageKey = stageNum === 1 ? 'etape1' : 'etape2';
     const fRes = stageNum === 1 ? f1 : f2;
 
-    if (ui.mode === 'efb') {
-      if (ui.efbTab === 'map') {
-        return `<div style="padding:18px;text-align:center;color:#94a3b8;">Chargement de la carte GNSS…</div>`;
-      }
-      if (ui.efbTab === 'carton' && global.EfbLive) {
-        const tail = db.fleet[state.fennecTailIndex] || db.fleet[0];
-        const liveSt = global.EfbLive.ensureStageLive(efbLive, stageKey, fRes, nav[stageKey], state);
-        return global.EfbLive.renderCartonLiveView(stageNum, state, nav[stageKey], fRes, tail, liveSt, ptsIndex);
-      }
-      if (ui.efbTab === 'docs' && global.EfbLive) {
-        return global.EfbLive.renderDocsAndFrozenLogView(stageNum, state, nav, fRes);
-      }
+    if (ui.qffTab === 'maps') {
+      return `<div class="qff-loading">Chargement de la carte QuasiForeFlight…</div>`;
     }
-
-    if (ui.mode === 'prepa') {
-      if (ui.prepaTab === 'nav') {
-        return global.ViewsCore.renderLogView(stageNum, state, nav, ui);
-      }
-      if (ui.prepaTab === 'perfo') {
-        const innerBar = `
-          <div class="v2-inner-subbar no-print">
-            <div class="v2-inner-pills">
-              <button type="button" class="v2-inner-pill ${ui.perfoSub === 'std' ? 'active' : ''}" data-v2-perfosub="std">📊 Perfos Fennec (Étape ${stageNum})</button>
-              <button type="button" class="v2-inner-pill ${ui.perfoSub === 'cieh' ? 'active' : ''}" data-v2-perfosub="cieh">📋 CIEH ${stageNum}</button>
-              <button type="button" class="v2-inner-pill ${ui.perfoSub === 'volform' ? 'active' : ''}" data-v2-perfosub="volform">✈ Vol Form ${stageNum}</button>
-            </div>
-            <span style="font-size:11.5px;color:var(--text-muted);">Alimenté par le Log théorique Étape ${stageNum}</span>
-          </div>`;
-        if (ui.perfoSub === 'cieh') return innerBar + global.ViewsExtra.renderPerfoCIEH(stageNum, fRes, ui);
-        if (ui.perfoSub === 'volform') return innerBar + global.ViewsExtra.renderVolForm(stageNum, fRes);
-        return innerBar + global.ViewsCore.renderPerfoView(stageNum, state, nav, fRes, db.fleet);
-      }
-      if (ui.prepaTab === 'cartons') {
-        const innerBar = `
-          <div class="v2-inner-subbar no-print">
-            <div class="v2-inner-pills">
-              <button type="button" class="v2-inner-pill ${ui.cartonSub === 'ifr' ? 'active' : ''}" data-v2-cartonsub="ifr">📄 Carton IFR ${stageNum}</button>
-              <button type="button" class="v2-inner-pill ${ui.cartonSub === 'vfr' ? 'active' : ''}" data-v2-cartonsub="vfr">🌤 Carton VFR ${stageNum}</button>
-              <button type="button" class="v2-inner-pill ${ui.cartonSub === 'vierge' ? 'active' : ''}" data-v2-cartonsub="vierge">📝 Log Vierge</button>
-            </div>
-            <button type="button" class="btn btn-sm btn-primary" data-v2-mode="efb">🚁 Passer en EFB Vol →</button>
-          </div>`;
-        if (ui.cartonSub === 'vfr') return innerBar + global.ViewsExtra.renderCartonVFR(stageNum, state, fRes);
-        if (ui.cartonSub === 'vierge') return innerBar + global.ViewsExtra.renderLogVierge();
-        return innerBar + global.ViewsExtra.renderCartonIFR(stageNum, state, fRes, nav[stageKey]);
-      }
-      if (ui.prepaTab === 'fpl') {
-        const fplBanner = `
-          <div class="v2-inner-subbar no-print">
-            <span style="font-size:12.5px;font-weight:700;">✈ Finalisation Dossier de Vol (FPL · PDF · Transfert iPad)</span>
-            <div class="flex-row" style="gap:6px;flex-wrap:wrap;">
-              <button type="button" class="btn btn-sm btn-success" data-action="open-print-modal">📄 Exporter Dossier PDF (A4/A5)</button>
-              <button type="button" class="btn btn-sm btn-primary" id="btn-fpl-open-sync">☁️ Envoyer ce vol (PC → iPad)</button>
-              <button type="button" class="btn btn-sm" style="background:#0284c7;color:#fff;border-color:#0284c7;" data-v2-mode="efb">🚁 Passer en EFB Vol</button>
-            </div>
-          </div>`;
-        return fplBanner + global.ViewsExtra.renderFplView(state);
-      }
+    if (ui.qffTab === 'live' && global.EfbLive) {
+      const tail = db.fleet[state.fennecTailIndex] || db.fleet[0];
+      const liveSt = global.EfbLive.ensureStageLive(efbLive, stageKey, fRes, nav[stageKey], state);
+      return global.EfbLive.renderCartonLiveView(stageNum, state, nav[stageKey], fRes, tail, liveSt, ptsIndex);
     }
-
-    return renderSheetById(ui.basesTab, models);
+    if (ui.qffTab === 'plates' && global.EfbLive) {
+      return global.EfbLive.renderPlatesBinderView(stageNum, state, nav, fRes, ui.binderId);
+    }
+    if (ui.qffTab === 'navlog' && global.EfbLive) {
+      return global.EfbLive.renderNavLogView(stageNum, state, nav, fRes);
+    }
+    if (ui.qffTab === 'more' && global.EfbLive) {
+      const syncCfg = global.SyncEngine ? global.SyncEngine.loadConfig() : null;
+      return global.EfbLive.renderMoreHubView(state, nav, db, syncCfg, ui.moreSub, ui, ptsIndex);
+    }
+    return `<div class="qff-loading">QuasiForeFlight</div>`;
   }
 
   function renderSheetById(sheetId, models) {
@@ -575,12 +515,76 @@
     const container = document.getElementById('app-content');
     container.innerHTML = renderMainV2(models);
 
-    // Manage docked EFB Map seamlessly without stopping GNSS!
+    // Manage docked EFB Map seamlessly without stopping GNSS + sync QuasiForeFlight Cockpit!
     const mapOverlay = document.getElementById('map-fullscreen-overlay');
-    if (ui.mode === 'efb' && ui.efbTab === 'map' && global.FlightMap) {
+    const stKeyNow = ui.stage === 1 ? 'etape1' : 'etape2';
+    const fResNow = ui.stage === 1 ? models.f1 : models.f2;
+    const tailNow = db.fleet[state.fennecTailIndex] || db.fleet[0];
+    const liveStNow = global.EfbLive ? global.EfbLive.ensureStageLive(efbLive, stKeyNow, fResNow, models.nav[stKeyNow], state) : null;
+    const liveBndNow = (global.EfbLive && liveStNow)
+      ? global.EfbLive.computeLiveBundle(ui.stage, state, models.nav[stKeyNow], fResNow, tailNow, liveStNow)
+      : null;
+
+    if (ui.qffTab === 'maps' && global.FlightMap) {
       global.FlightMap.openFullMap(models.nav, db.points, ui.stage);
-    } else if (ui.mode === 'efb' && mapOverlay && !mapOverlay.classList.contains('hidden')) {
+    } else if (mapOverlay && !mapOverlay.classList.contains('hidden')) {
       mapOverlay.classList.add('hidden');
+    }
+
+    if (global.QffCockpit) {
+      global.QffCockpit.syncContext({
+        navAll: models.nav,
+        stageNum: ui.stage,
+        state,
+        ptsIndex,
+        liveBundle: liveBndNow,
+        unit: state.fuelUnit === 'L' ? 'L' : '%',
+        onJumpCarton: () => {
+          ui.qffTab = 'live';
+          render();
+        },
+        onSetStage: st => {
+          ui.stage = st === 2 ? 2 : 1;
+          render();
+        }
+      });
+    }
+
+    // Mount inline Apple Pencil Annotations & IndexedDB MIAC 2 PDF in ForeFlight Plates Binder!
+    if (ui.qffTab === 'plates') {
+      container.querySelectorAll('[data-qff-binder-tab]').forEach(b => {
+        b.onclick = () => {
+          ui.binderId = b.dataset.qffBinderTab;
+          render();
+        };
+      });
+      const stageEl = container.querySelector('.qff-plate-stage[data-qff-binder-key]');
+      const annotSlot = document.getElementById('qff-inline-annot-slot');
+      const annotHost = document.getElementById('qff-inline-annot-host');
+      if (stageEl && annotSlot && annotHost && global.EfbAnnotate) {
+        global.EfbAnnotate.attach(annotHost, annotSlot, stageEl.dataset.qffBinderKey);
+      }
+      const pdfSlot = document.getElementById('qff-inline-pdf-slot');
+      if (pdfSlot && global.Miac2Manager) {
+        const pid = pdfSlot.dataset.pdfId;
+        global.Miac2Manager.getPdfBlobUrl(pid).then(url => {
+          const el = document.getElementById('qff-inline-pdf-slot');
+          if (!el) return;
+          if (!url) { el.innerHTML = 'PDF local introuvable dans IndexedDB.'; return; }
+          el.innerHTML = `<iframe src="${url}" class="miac2-pdf-frame" style="height:560px;"></iframe>`;
+        });
+      }
+    }
+
+    // Mount live Terrain + ALTI STAB. N-1 Profile inside En route Carton Live tab!
+    const cartonProfSlot = document.getElementById('qff-carton-profile-slot');
+    if (cartonProfSlot && global.EfbProfile && liveBndNow) {
+      const gnssSnap = global.GnssEngine ? global.GnssEngine.getSnapshot() : null;
+      const fix = gnssSnap && gnssSnap.active && gnssSnap.telemetry ? gnssSnap.telemetry.fix : null;
+      global.EfbProfile.getTerrainProfile(models.nav[stKeyNow], state[stKeyNow], false).then(prof => {
+        const el = document.getElementById('qff-carton-profile-slot');
+        if (el) el.innerHTML = global.EfbProfile.renderProfileSvg(prof, liveBndNow.enrouteCol.altiStab, fix);
+      });
     }
 
     // Mount interactive Mini-Map on Prépa Log Étape 1 / Étape 2
@@ -589,12 +593,20 @@
       requestAnimationFrame(() => global.FlightMap.mountMiniMap('mini-map-' + stKey, models.nav, ui.stage, db.points));
     }
 
-    // Bind FPL Quick Sync button
-    const btnFplSync = document.getElementById('btn-fpl-open-sync');
-    if (btnFplSync) btnFplSync.onclick = () => { ui.modal = { type: 'sync' }; renderModal(); };
+    // Bind More Hub sub-tabs & Sync button
+    if (ui.qffTab === 'more') {
+      container.querySelectorAll('[data-qff-more-sub]').forEach(b => {
+        b.onclick = () => {
+          ui.moreSub = b.dataset.qffMoreSub;
+          render();
+        };
+      });
+      const bMoreSync = document.getElementById('btn-more-open-sync');
+      if (bMoreSync) bMoreSync.onclick = () => { ui.modal = { type: 'sync' }; renderModal(); };
+    }
 
     // Bind EFB Carton IFR Live tactile steppers & toggles
-    if (ui.mode === 'efb' && ui.efbTab === 'carton' && global.EfbLive) {
+    if (ui.qffTab === 'live' && global.EfbLive) {
       const stageKey = ui.stage === 1 ? 'etape1' : 'etape2';
       const fRes = ui.stage === 1 ? models.f1 : models.f2;
       const liveSt = global.EfbLive.ensureStageLive(efbLive, stageKey, fRes, models.nav[stageKey], state);
@@ -2000,6 +2012,17 @@
       const models = computeAll();
       const stNum = Number(btn.dataset.stage) || ui.stage;
       if (global.FlightMap) global.FlightMap.openFullMap(models.nav, db.points, stNum);
+      if (global.QffCockpit) {
+        const stKey = stNum === 1 ? 'etape1' : 'etape2';
+        const fRes = stNum === 1 ? models.f1 : models.f2;
+        const tail = db.fleet[state.fennecTailIndex] || db.fleet[0];
+        const liveSt = global.EfbLive ? global.EfbLive.ensureStageLive(efbLive, stKey, fRes, models.nav[stKey], state) : null;
+        const liveBnd = (global.EfbLive && liveSt) ? global.EfbLive.computeLiveBundle(stNum, state, models.nav[stKey], fRes, tail, liveSt) : null;
+        global.QffCockpit.syncContext({
+          navAll: models.nav, stageNum: stNum, state, ptsIndex, liveBundle: liveBnd, unit: state.fuelUnit === 'L' ? 'L' : '%',
+          onJumpCarton: () => { if (global.FlightMap) global.FlightMap.closeFullMap(); ui.mode = 'efb'; ui.efbTab = 'carton'; render(); }
+        });
+      }
       return;
     }
     if (act === 'efb-goto-and-map') {
@@ -2007,11 +2030,76 @@
         const lat = Number(btn.dataset.lat), lon = Number(btn.dataset.lon);
         const code = btn.dataset.code || 'WPT';
         global.GnssEngine.setDirectTo(code, lat, lon);
-        ui.mode = 'efb';
-        ui.efbTab = 'map';
+        ui.qffTab = 'maps';
         render();
         showToast(`D→ GO TO activé : ${code}`);
       }
+      return;
+    }
+    if (act === 'qff-refresh-metars' && global.EfbWeather) {
+      if (!navigator.onLine) { showToast('Hors-ligne : affichage des METAR en cache'); return; }
+      const m = computeAll();
+      const icaos = [m.nav.etape1.dep, m.nav.etape1.arr, m.nav.etape1.dgmtCode, m.nav.etape2.dep, m.nav.etape2.arr, m.nav.etape2.dgmtCode].filter(Boolean);
+      showToast('Actualisation METAR…');
+      global.EfbWeather.refreshMetars(icaos, ptsIndex).then(r => {
+        render();
+        showToast(`🌤 ${r.count} METAR actualisés et mis en cache hors-ligne`);
+      }).catch(() => showToast('Impossible d’actualiser les METAR'));
+      return;
+    }
+    if (act === 'qff-pull-prepa-now') {
+      pullPrepaFromLocalAndCloud(false);
+      return;
+    }
+    if ((act === 'qff-inject-metar-live' || act === 'qff-sync-metar-carton') && global.EfbWeather && global.EfbLive) {
+      const icao = String(btn.dataset.icao || '').toUpperCase();
+      const targetHint = btn.dataset.target || '';
+      const applyM = (m) => {
+        if (!m) { showToast(`Aucun METAR disponible pour ${icao}`); return; }
+        const models = computeAll();
+        const stKey = ui.stage === 1 ? 'etape1' : 'etape2';
+        const fRes = ui.stage === 1 ? models.f1 : models.f2;
+        const navSt = models.nav[stKey];
+        const liveSt = global.EfbLive.ensureStageLive(efbLive, stKey, fRes, navSt, state);
+        const grp = (targetHint === 'dgmt' || (!targetHint && navSt.dgmtCode && navSt.dgmtCode.toUpperCase() === icao)) ? 'dgmt' : 'arr';
+        if (m.tempC != null) liveSt[grp].temp = m.tempC;
+        if (m.qnhHpa != null) liveSt[grp].qnh = m.qnhHpa;
+        if (m.windKt != null) liveSt[grp].wind = m.windKt;
+        liveSt.phase = grp;
+        liveSt.touched = true;
+        global.EfbLive.saveAllLive(efbLive);
+        ui.qffTab = 'live';
+        render();
+        showToast(`🌤 METAR ${icao} injecté dans IFR Live (${m.tempC ?? '—'}°C · Q${m.qnhHpa ?? '—'} · ${m.windKt ?? 0}kt)`);
+      };
+      const existing = global.EfbWeather.getMetar(icao);
+      if (existing) {
+        applyM(existing);
+      } else if (navigator.onLine) {
+        showToast(`Téléchargement METAR ${icao}…`);
+        global.EfbWeather.refreshMetars([icao], ptsIndex).then(() => applyM(global.EfbWeather.getMetar(icao))).catch(() => showToast('METAR indisponible (hors-ligne)'));
+      } else {
+        showToast(`Hors-ligne et aucun METAR en cache pour ${icao}`);
+      }
+      return;
+    }
+    if (act === 'qff-inject-metar-prepa' && global.EfbWeather) {
+      const icao = String(btn.dataset.icao || '').toUpperCase();
+      const m = global.EfbWeather.getMetar(icao);
+      if (!m) { showToast(`Aucun METAR pour ${icao}`); return; }
+      const models = computeAll();
+      const stKey = ui.stage === 1 ? 'etape1' : 'etape2';
+      const navSt = models.nav[stKey];
+      const fSt = ui.stage === 1 ? state.fennec1 : state.fennec2;
+      let colIdx = 1;
+      if (navSt.dep && navSt.dep.toUpperCase() === icao) colIdx = 0;
+      else if (navSt.dgmtCode && navSt.dgmtCode.toUpperCase() === icao) colIdx = 2;
+      if (m.tempC != null) fSt.cols[colIdx].temp = m.tempC;
+      if (m.qnhHpa != null) fSt.cols[colIdx].qnh = m.qnhHpa;
+      if (m.windKt != null) fSt.cols[colIdx].wind = m.windKt;
+      saveState();
+      render();
+      showToast(`📐 METAR ${icao} appliqué aux Perfos Prépa (${['Départ', 'Arrivée', 'Dégagement'][colIdx]})`);
       return;
     }
     if (act === 'map-add-pt') {
@@ -2622,60 +2710,105 @@
   }
 
   // =========================================================================
+  // AUTOMATIC PREP LINK (Same-device localStorage/IDB + Cloud PC -> iPad)
+  // =========================================================================
+  async function pullPrepaFromLocalAndCloud(silent = false) {
+    // 1. Always re-read same-device shared storage from Appli Prépa (instant!)
+    state = loadState();
+    db = loadDb();
+    ptsIndex = global.NavEngine.buildPointsIndex(db.points);
+    await hydrateAiracLayers();
+
+    // 2. If online + Sync token configured, pull latest PC flight + shared squadron DB!
+    let cloudSummary = '';
+    if (navigator.onLine && global.SyncEngine) {
+      const cfg = global.SyncEngine.loadConfig();
+      try {
+        await global.SyncEngine.pullSharedDb(db, 'merge');
+        saveDb();
+      } catch (e) { /* keep local */ }
+
+      if (cfg && cfg.token && cfg.token.length >= 10) {
+        try {
+          const fl = await global.SyncEngine.pullMyFlight();
+          if (fl && fl.state) {
+            state = Object.assign(createInitialState(), fl.state);
+            saveState();
+            cloudSummary = fl.summary || 'Vol PC';
+          }
+        } catch (e) { /* no personal flight yet or offline */ }
+      }
+    }
+
+    autoSyncAltitudesFromNav(true);
+    render();
+    if (!silent) {
+      showToast(cloudSummary
+        ? `✅ Prépa synchronisée depuis votre PC (${cloudSummary}) !`
+        : `✅ Prépa locale rechargée (${state.etape1.pts[0]?.code || '—'} → ${computeAll().nav.etape1.arr || '—'})`);
+    }
+  }
+
+  // =========================================================================
   // GLOBAL EVENT DELEGATION
   // =========================================================================
   function initEvents() {
-    // Top bar aircraft selector (exact Feuil45.bas lines 366-481 propagation!)
-    document.getElementById('top-aircraft').addEventListener('change', e => {
-      const newName = e.target.value;
-      const ac = db.aircraft.find(a => a.name === newName);
-      if (!ac) return;
-      state.aircraftType = ac.name;
-      state.fuelUnit = ac.unit;
-      state.consoCruise = ac.consoEco;
-      state.etape1.vp = ac.vpCruise;
-      state.etape1.dgmtVp = ac.vpCruise;
-      state.etape2.vp = ac.vpCruise;
-      state.etape2.dgmtVp = ac.vpCruise;
-      state.etape1.forfaitMr = ac.forfaitMr;
-      state.etape2.forfaitMr = 0;
-      state.etape1.reserveFinale = global.NavEngine.defaultFinalReserve(ac, state.etape1.regime, ac.unit, ac.consoEco, state.density);
-      state.etape2.reserveFinale = global.NavEngine.defaultFinalReserve(ac, state.etape2.regime, ac.unit, ac.consoEco, state.density);
-      const maxCap = global.NavEngine.convertFuel(ac.pleinMaxL, 'L', ac.unit, ac.pleinMaxL, state.density);
-      state.etape1.totalEmbarque = Math.round(maxCap);
-      saveState();
-      render();
-      showToast(`Appareil : ${ac.name} (${ac.unit}, Vp ${ac.vpCruise} kt)`);
+    const pullBtn = document.getElementById('btn-qff-pull-prepa');
+    if (pullBtn) pullBtn.addEventListener('click', () => pullPrepaFromLocalAndCloud(false));
+
+    // Auto-sync whenever Appli Prépa saves in another tab or when returning to QuasiForeFlight on iPad!
+    window.addEventListener('storage', e => {
+      if (e.key === STORAGE_KEY || e.key === STORAGE_DB_KEY) {
+        state = loadState();
+        db = loadDb();
+        ptsIndex = global.NavEngine.buildPointsIndex(db.points);
+        render();
+        showToast('🔄 Préparation mise à jour automatiquement !');
+      }
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) {
+        state = loadState();
+        db = loadDb();
+        ptsIndex = global.NavEngine.buildPointsIndex(db.points);
+        render();
+      }
     });
 
-    // Cloud Sync modal (Base Commune Escadrille + Vol Perso PC <-> iPad)
-    const syncBtn = document.getElementById('btn-sync-cloud');
-    if (syncBtn) {
-      syncBtn.addEventListener('click', () => {
-        ui.modal = { type: 'sync' };
-        renderModal();
+    const acEl = document.getElementById('top-aircraft');
+    if (acEl) {
+      acEl.addEventListener('change', e => {
+        const newName = e.target.value;
+        const ac = db.aircraft.find(a => a.name === newName);
+        if (!ac) return;
+        state.aircraftType = ac.name;
+        state.fuelUnit = ac.unit;
+        state.consoCruise = ac.consoEco;
+        saveState();
+        render();
       });
     }
 
-    // Night mode
-    document.getElementById('btn-night').addEventListener('click', () => {
-      ui.nightMode = !ui.nightMode;
-      localStorage.setItem('log_perfos_night', ui.nightMode ? '1' : '0');
-      renderTopBar();
-    });
+    const syncBtn = document.getElementById('btn-sync-cloud');
+    if (syncBtn) syncBtn.addEventListener('click', () => { ui.modal = { type: 'sync' }; renderModal(); });
 
-    // Multi-sheet Print Dialog (exact UserFormImpression workflow)
-    document.getElementById('btn-print-dialog').addEventListener('click', () => {
-      ui.modal = { type: 'print' };
-      renderModal();
-    });
+    const nightBtn = document.getElementById('btn-night');
+    if (nightBtn) {
+      nightBtn.addEventListener('click', () => {
+        ui.nightMode = !ui.nightMode;
+        localStorage.setItem('log_perfos_night', ui.nightMode ? '1' : '0');
+        renderTopBar();
+      });
+    }
 
-    // Top-bar AIRAC status badge -> opens Points / AIRAC manager
+    const prtBtn = document.getElementById('btn-print-dialog');
+    if (prtBtn) prtBtn.addEventListener('click', () => { ui.modal = { type: 'print' }; renderModal(); });
+
     const airacBadge = document.getElementById('top-airac-badge');
     if (airacBadge) {
       airacBadge.addEventListener('click', () => {
-        ui.mode = 'bases';
-        ui.basesTab = 'points';
+        ui.qffTab = 'more';
+        ui.moreSub = 'points';
         render();
       });
     }
@@ -2688,16 +2821,11 @@
       }
     });
 
-    // Global 2-World Navigation (📐 PRÉPA VOL | 🚁 EFB VOL | 🗄 Bases + Stage + Dock)
+    // Global ForeFlight 5-Tab Navigation + Stage + Sub-Tabs
     document.addEventListener('click', e => {
-      const mBtn = e.target.closest('[data-v2-mode]');
-      if (mBtn) {
-        const nextMode = mBtn.dataset.v2Mode;
-        const mapOverlay = document.getElementById('map-fullscreen-overlay');
-        if (nextMode !== 'efb' && mapOverlay && !mapOverlay.classList.contains('hidden') && global.FlightMap) {
-          global.FlightMap.closeFullMap();
-        }
-        ui.mode = nextMode;
+      const qTab = e.target.closest('[data-qff-tab]');
+      if (qTab) {
+        ui.qffTab = qTab.dataset.qffTab;
         closeAutocomplete();
         render();
         window.scrollTo({ top: 0, behavior: 'instant' });
@@ -2713,7 +2841,7 @@
       }
       const pTab = e.target.closest('[data-prepa-tab]');
       if (pTab) {
-        ui.mode = 'prepa';
+        ui.qffTab = 'prepa';
         ui.prepaTab = pTab.dataset.prepaTab;
         closeAutocomplete();
         render();
@@ -2722,17 +2850,8 @@
       }
       const bTab = e.target.closest('[data-bases-tab]');
       if (bTab) {
-        ui.mode = 'bases';
+        ui.qffTab = 'more';
         ui.basesTab = bTab.dataset.basesTab;
-        closeAutocomplete();
-        render();
-        window.scrollTo({ top: 0, behavior: 'instant' });
-        return;
-      }
-      const eTab = e.target.closest('[data-efb-tab]');
-      if (eTab) {
-        ui.mode = 'efb';
-        ui.efbTab = eTab.dataset.efbTab;
         closeAutocomplete();
         render();
         window.scrollTo({ top: 0, behavior: 'instant' });
@@ -2871,8 +2990,27 @@
         if (upd && upd.updated) {
           saveDb();
           render();
-          showToast(`☁️ Base commune mise à jour (v${upd.version} — ${upd.counts.routes} trajets, ${upd.counts.fleet} Fennec)`);
+          showToast(`☁️ Base commune mise à jour (v${upd.version})`);
         }
+        // Auto-pull latest PC prepared flight silently when paired & online!
+        const cfg = global.SyncEngine.loadConfig();
+        if (navigator.onLine && cfg && cfg.token && cfg.token.length >= 10) {
+          try {
+            const fl = await global.SyncEngine.pullMyFlight();
+            if (fl && fl.state) {
+              state = Object.assign(createInitialState(), fl.state);
+              saveState();
+              autoSyncAltitudesFromNav(true);
+              render();
+            }
+          } catch (e) { /* optional */ }
+        }
+      }
+      // Silent startup METAR pre-fetch (caches live French METARs for offline flight!)
+      if (navigator.onLine && global.EfbWeather) {
+        const m = computeAll();
+        const icaos = [m.nav.etape1.dep, m.nav.etape1.arr, m.nav.etape1.dgmtCode, m.nav.etape2.dep, m.nav.etape2.arr, m.nav.etape2.dgmtCode].filter(Boolean);
+        global.EfbWeather.refreshMetars(icaos, ptsIndex).then(() => render()).catch(() => {});
       }
     });
   });

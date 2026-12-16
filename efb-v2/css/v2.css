@@ -1,191 +1,165 @@
 /* ==========================================================================
-   efb-v2/css/v2.css — Ergonomie 2 Mondes : 📐 PRÉPA VOL vs 🚁 EFB VOL
-   Optimisé iPad mini Portrait sur la cuisse (744 × 1133) + PC Bureau
+   efb-v2/css/v2.css — QuasiForeFlight Mobile Design System
+   Esthétique ForeFlight Mobile iPad mini :
+     • Palette sombre avionique (#0d1420 / #151f2e / #1d2a3d)
+     • Accents ForeFlight iOS (#0a84ff bleu, #30d158 vert, #ff9f0a ambre, #ff453a rouge)
+     • Carte plein écran Edge-to-Edge avec barre unique 46px + popover Calques
+     • Tab Bar sombre 5 onglets (Maps · Plates · IFR Live · Prépa · More)
    ========================================================================== */
 
 :root {
-  --v2-navy: #0b192c;
-  --v2-navy-2: #132844;
-  --v2-efb-accent: #0ea5e9;
-  --v2-live-amber: #f59e0b;
-  --v2-dock-h: 66px;
+  --ff-bg: #0b111b;
+  --ff-surface: #131c2b;
+  --ff-surface-2: #1a2639;
+  --ff-surface-glass: rgba(15, 23, 36, 0.90);
+  --ff-border: rgba(148, 163, 184, 0.16);
+  --ff-border-hi: rgba(148, 163, 184, 0.28);
+  --ff-text: #f1f5f9;
+  --ff-muted: #94a3b8;
+  --ff-blue: #0a84ff;
+  --ff-cyan: #38bdf8;
+  --ff-green: #30d158;
+  --ff-amber: #ff9f0a;
+  --ff-red: #ff453a;
+  --ff-magenta: #ec4899;
+  --ff-tabbar-h: 58px;
 }
 
 /* ==========================================================================
-   UNIFIED 2-WORLD HEADER
+   GLOBAL FOREFLIGHT DARK SHELL (Cockpit Tabs: Maps / Plates / IFR Live)
    ========================================================================== */
-.v2-header {
+body.qff-app {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+}
+
+body.qff-dark-cockpit {
+  background: var(--ff-bg);
+  color: var(--ff-text);
+  --bg: var(--ff-bg);
+  --surface: var(--ff-surface);
+  --surface-alt: var(--ff-surface-2);
+  --text: var(--ff-text);
+  --text-muted: var(--ff-muted);
+  --border: var(--ff-border);
+  --border-strong: var(--ff-border-hi);
+  --accent: var(--ff-blue);
+}
+
+.qff-loading {
+  padding: 40px 20px;
+  text-align: center;
+  color: var(--ff-muted);
+  font-weight: 600;
+}
+
+.qff-main {
+  padding-bottom: calc(var(--ff-tabbar-h) + 18px + env(safe-area-inset-bottom, 0px));
+}
+body.qff-tab-maps .qff-main {
+  padding: 0;
+  max-width: none;
+}
+body.qff-tab-live .qff-main,
+body.qff-tab-plates .qff-main,
+body.qff-tab-navlog .qff-main,
+body.qff-tab-more .qff-main {
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 10px 10px calc(var(--ff-tabbar-h) + 18px + env(safe-area-inset-bottom, 0px));
+}
+
+/* ==========================================================================
+   MINIMAL FOREFLIGHT TOP BAR (Hidden on Maps Tab!)
+   ========================================================================== */
+.qff-topbar {
   position: sticky;
   top: 0;
   z-index: 900;
-  background: linear-gradient(180deg, var(--v2-navy) 0%, var(--v2-navy-2) 100%);
-  color: #f8fafc;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.25);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
-}
-
-.v2-top-row {
+  min-height: 46px;
+  padding: 5px 10px;
+  background: var(--ff-surface-glass);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--ff-border-hi);
+  color: var(--ff-text);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 7px 12px;
   flex-wrap: wrap;
 }
+.qff-topbar.hidden { display: none !important; }
 
-.v2-brand-group {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.v2-mode-switch {
-  display: inline-flex;
-  background: rgba(15, 23, 42, 0.65);
-  border: 1px solid rgba(148, 163, 184, 0.35);
-  border-radius: 10px;
-  padding: 3px;
-  gap: 3px;
-}
-
-.v2-mode-btn {
-  border: none;
-  background: transparent;
-  color: #cbd5e1;
-  font-size: 12.5px;
-  font-weight: 800;
-  padding: 6px 12px;
-  border-radius: 7px;
-  cursor: pointer;
-  transition: all 0.14s;
-  white-space: nowrap;
-}
-.v2-mode-btn:hover { color: #ffffff; background: rgba(255, 255, 255, 0.08); }
-.v2-mode-btn.active[data-v2-mode="prepa"] {
-  background: #2563eb;
-  color: #ffffff;
-  box-shadow: 0 1px 6px rgba(37, 99, 235, 0.45);
-}
-.v2-mode-btn.active[data-v2-mode="efb"] {
-  background: linear-gradient(135deg, #0284c7, #0ea5e9);
-  color: #ffffff;
-  box-shadow: 0 1px 8px rgba(14, 165, 233, 0.5);
-}
-.v2-mode-btn.active[data-v2-mode="bases"] {
-  background: #475569;
-  color: #ffffff;
-}
-
-.v2-top-utils {
+.qff-tb-left,
+.qff-tb-center,
+.qff-tb-right {
   display: flex;
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
 }
 
-.v2-stage-pill {
+.qff-tb-title {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: -0.2px;
+  color: #ffffff;
+  white-space: nowrap;
+}
+
+.qff-seg {
   display: inline-flex;
-  background: rgba(15, 23, 42, 0.65);
-  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 8px;
   padding: 2px;
+  gap: 2px;
 }
-.v2-st-btn {
+.qff-seg-btn {
   border: none;
   background: transparent;
   color: #cbd5e1;
-  font-size: 12px;
-  font-weight: 800;
-  padding: 5px 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 4px 10px;
   border-radius: 6px;
   cursor: pointer;
-}
-.v2-st-btn.active {
-  background: #f59e0b;
-  color: #0b192c;
-}
-
-.v2-top-utils select {
-  background: rgba(15, 23, 42, 0.7);
-  color: #f8fafc;
-  border: 1px solid rgba(148, 163, 184, 0.35);
-  border-radius: 7px;
-  padding: 5px 8px;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-/* Sub-Navigation (PRÉPA & BASES) */
-.v2-subnav {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px 8px;
-  background: rgba(9, 20, 36, 0.55);
-  border-top: 1px solid rgba(148, 163, 184, 0.16);
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-}
-.v2-subnav.hidden { display: none !important; }
-
-.v2-sub-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  border: 1px solid rgba(148, 163, 184, 0.28);
-  background: rgba(30, 41, 59, 0.6);
-  color: #e2e8f0;
-  font-size: 12.5px;
-  font-weight: 700;
-  padding: 6px 13px;
-  border-radius: 8px;
-  cursor: pointer;
   white-space: nowrap;
-  transition: all 0.14s;
 }
-.v2-sub-btn:hover { background: rgba(51, 65, 85, 0.8); }
-.v2-sub-btn.active {
-  background: #ffffff;
-  color: #0f2744;
-  border-color: #ffffff;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+.qff-seg-btn.active {
+  background: var(--ff-blue);
+  color: #ffffff;
 }
-.v2-step-num {
+
+.qff-tb-ico {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+  min-width: 34px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: 14px;
+  cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: rgba(148, 163, 184, 0.3);
-  font-size: 10.5px;
-  font-weight: 800;
 }
-.v2-sub-btn.active .v2-step-num {
-  background: #2563eb;
-  color: #ffffff;
-}
-.v2-sub-map {
-  margin-left: auto;
-  border-color: #38bdf8;
-  color: #7dd3fc;
+.qff-tb-ico:hover { background: rgba(255, 255, 255, 0.16); }
+
+.qff-topbar select {
+  background: rgba(255, 255, 255, 0.09);
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 7px;
+  padding: 4px 7px;
+  font-size: 11.5px;
+  font-weight: 700;
 }
 
-/* Hide Prep-only utilities cleanly in EFB Cockpit Mode */
-body.mode-efb .v2-prepa-only { display: none !important; }
-body.mode-efb .v2-main {
-  padding-bottom: calc(var(--v2-dock-h) + 18px + env(safe-area-inset-bottom, 0px));
-  max-width: 820px;
-  margin: 0 auto;
-}
-body.mode-efb.efb-tab-map .v2-main {
-  max-width: none;
-  padding: 0;
-  padding-bottom: calc(var(--v2-dock-h) + env(safe-area-inset-bottom, 0px));
-}
+body:not(.qff-tab-prepa) .qff-prepa-only { display: none !important; }
 
-/* Sub-pills bar inside Prépa Perfos / Cartons */
+/* Inner sub-pills for Prépa Perfos / Cartons */
 .v2-inner-subbar {
   display: flex;
   align-items: center;
@@ -198,71 +172,522 @@ body.mode-efb.efb-tab-map .v2-main {
   border: 1px solid var(--border);
   border-radius: 10px;
 }
-.v2-inner-pills {
-  display: flex;
-  gap: 5px;
-  flex-wrap: wrap;
-}
+.v2-inner-pills { display: flex; gap: 5px; flex-wrap: wrap; }
 .v2-inner-pill {
   border: 1px solid var(--border-strong);
   background: var(--surface-alt);
   color: var(--text);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 700;
-  padding: 6px 12px;
-  border-radius: 8px;
+  padding: 5px 11px;
+  border-radius: 7px;
   cursor: pointer;
 }
 .v2-inner-pill.active {
-  background: var(--accent);
+  background: var(--ff-blue);
   color: #ffffff;
-  border-color: var(--accent);
+  border-color: var(--ff-blue);
 }
 
 /* ==========================================================================
-   EFB BOTTOM THUMB DOCK (iPad mini Portrait Kneeboard)
+   AUTHENTIC FOREFLIGHT 5-TAB DARK BOTTOM BAR (iPad Tab Bar)
    ========================================================================== */
-.v2-efb-dock {
+.qff-tabbar {
   position: fixed;
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 950;
-  height: calc(var(--v2-dock-h) + env(safe-area-inset-bottom, 0px));
-  padding: 6px 10px calc(6px + env(safe-area-inset-bottom, 0px));
-  background: rgba(11, 25, 44, 0.96);
-  backdrop-filter: blur(10px);
-  border-top: 1.5px solid rgba(56, 189, 248, 0.35);
+  z-index: 980;
+  height: calc(var(--ff-tabbar-h) + env(safe-area-inset-bottom, 0px));
+  padding: 4px 6px calc(4px + env(safe-area-inset-bottom, 0px));
+  background: rgba(11, 17, 27, 0.94);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
 }
-.v2-efb-dock.hidden { display: none !important; }
 
-.v2-dock-btn {
+.qff-tab-btn {
+  border: none;
+  background: transparent;
+  color: #8e9bb0;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 2px;
-  border: 1px solid rgba(148, 163, 184, 0.22);
-  background: rgba(30, 41, 59, 0.65);
-  color: #cbd5e1;
-  border-radius: 12px;
+  border-radius: 9px;
   cursor: pointer;
-  transition: all 0.14s;
+  transition: color 0.12s, background 0.12s;
 }
-.v2-dock-btn.active {
-  background: linear-gradient(135deg, #0284c7, #0ea5e9);
-  border-color: #7dd3fc;
-  color: #ffffff;
-  box-shadow: 0 2px 12px rgba(14, 165, 233, 0.45);
+.qff-tab-btn:hover { color: #e2e8f0; }
+.qff-tab-btn.active {
+  color: var(--ff-cyan);
+  background: rgba(10, 132, 255, 0.15);
 }
-.v2-dock-ico { font-size: 20px; line-height: 1.05; }
-.v2-dock-lbl { font-size: 11.5px; font-weight: 800; letter-spacing: 0.2px; }
+.qff-tab-ico { font-size: 20px; line-height: 1; }
+.qff-tab-lbl { font-size: 10.5px; font-weight: 700; letter-spacing: 0.1px; }
 
 /* ==========================================================================
-   EFB COCKPIT: ⚡ CARTON IFR LIVE (Portrait-First Tactile UI)
+   FULL-BLEED FOREFLIGHT MAPS VIEW (Single 46px Bar + Floating Popovers!)
+   ========================================================================== */
+body.qff-tab-maps #map-fullscreen-overlay {
+  top: 0;
+  bottom: calc(var(--ff-tabbar-h) + env(safe-area-inset-bottom, 0px));
+  z-index: 840;
+  background: #0b111b;
+}
+/* Hide legacy v1.4 multi-button map toolbar & footer legend inside QuasiForeFlight! */
+body.qff-app #map-fullscreen-overlay > .map-fs-bar,
+body.qff-app #map-fullscreen-overlay > .map-fs-legend {
+  display: none !important;
+}
+body.qff-app #proc-plate-overlay,
+body.qff-app #miac2-pdf-overlay {
+  z-index: 1060;
+}
+
+/* Single Sleek 46px ForeFlight Map Header */
+.qff-map-bar {
+  height: 46px;
+  padding: 0 8px;
+  background: rgba(13, 20, 32, 0.94);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  z-index: 700;
+  flex-shrink: 0;
+}
+.qff-mb-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.qff-mb-btn {
+  height: 32px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.07);
+  color: #e2e8f0;
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.qff-mb-btn:hover { background: rgba(255, 255, 255, 0.14); }
+.qff-mb-btn.active {
+  background: var(--ff-blue);
+  border-color: #60a5fa;
+  color: #ffffff;
+}
+.qff-mb-btn.is-gnss-on {
+  background: rgba(48, 209, 88, 0.22);
+  border-color: var(--ff-green);
+  color: #86efac;
+}
+.qff-mb-btn.is-direct {
+  background: rgba(236, 72, 153, 0.24);
+  border-color: var(--ff-magenta);
+  color: #f9a8d4;
+}
+
+/* Floating ForeFlight Layers / GNSS Popover Panel */
+.qff-popover {
+  position: absolute;
+  top: 52px;
+  left: 8px;
+  z-index: 760;
+  width: min(390px, calc(100vw - 16px));
+  max-height: calc(100% - 115px);
+  overflow-y: auto;
+  background: rgba(16, 24, 38, 0.96);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 13px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.58);
+  color: #f1f5f9;
+  padding: 10px 12px;
+}
+.qff-popover.right { left: auto; right: 8px; width: min(300px, calc(100vw - 16px)); }
+.qff-popover.hidden { display: none !important; }
+
+.qff-pop-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #94a3b8;
+  padding-bottom: 7px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+.qff-pop-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.qff-pop-col-title {
+  font-size: 10.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: var(--ff-cyan);
+  margin-bottom: 5px;
+  letter-spacing: 0.4px;
+}
+.qff-pop-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.qff-pop-item {
+  width: 100%;
+  text-align: left;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.04);
+  color: #e2e8f0;
+  font-size: 12px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  cursor: pointer;
+}
+.qff-pop-item:hover { background: rgba(255, 255, 255, 0.1); }
+.qff-pop-item.active {
+  background: rgba(10, 132, 255, 0.24);
+  border-color: var(--ff-blue);
+  color: #ffffff;
+  font-weight: 800;
+}
+
+/* Floating Translucent ForeFlight FPL Route Drawer */
+.qff-fpl-drawer {
+  position: absolute;
+  top: 52px;
+  left: 8px;
+  right: 8px;
+  z-index: 680;
+  background: rgba(16, 24, 38, 0.91);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 11px;
+  padding: 7px 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.qff-fpl-drawer.hidden { display: none !important; }
+.qff-fpl-scroll {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  flex: 1;
+}
+.qff-fpl-scroll::-webkit-scrollbar { display: none; }
+.qff-fpl-tag {
+  font-size: 10px;
+  font-weight: 800;
+  color: #94a3b8;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.qff-wp-bubble {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: rgba(10, 132, 255, 0.22);
+  color: #ffffff;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 800;
+  padding: 4px 9px;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.qff-wp-bubble.is-ad {
+  background: var(--ff-blue);
+  border-color: #93c5fd;
+}
+.qff-bubble-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1px solid #fff;
+}
+.qff-wp-sep { color: #64748b; font-size: 11px; font-weight: 800; }
+.qff-proc-chip {
+  border: none;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 4px 8px;
+  border-radius: 7px;
+  color: #ffffff;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.qff-proc-chip.sid { background: #7c3aed; }
+.qff-proc-chip.star { background: #0891b2; }
+.qff-proc-chip.iap { background: #db2777; }
+.qff-fpl-meta {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: #cbd5e1;
+  white-space: nowrap;
+}
+
+/* Smooth Track-Up Map Rotation & Clean Zoom Control Placement Below Floating FPL Bar */
+#map-fullscreen-overlay { overflow: hidden; }
+#map-fullscreen-overlay .leaflet-top.leaflet-left { top: 54px; }
+#map-fs-canvas.qff-trackup-active {
+  transition: transform 0.35s linear;
+  transform-origin: center center;
+}
+
+/* Range Rings & Colored METAR Dots */
+.qff-ring-lbl span {
+  display: inline-block;
+  background: rgba(11, 17, 27, 0.86);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 800;
+  padding: 0 4px;
+  white-space: nowrap;
+}
+.qff-mto-icon { background: transparent !important; border: none !important; }
+.qff-mto-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 7px rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 900;
+}
+
+/* ForeFlight Dark Bottom Instrument Strip */
+.qff-inst-strip {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 2px;
+  background: #060a11;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  padding: 4px 5px;
+  z-index: 640;
+  flex-shrink: 0;
+}
+@media (max-width: 600px) {
+  .qff-inst-strip { grid-template-columns: repeat(3, 1fr); }
+}
+.qff-inst-cell {
+  background: #111927;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  padding: 3px 5px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  color: #f8fafc;
+}
+.qff-inst-cell span {
+  font-size: 8.5px;
+  font-weight: 800;
+  color: #8e9bb0;
+  text-transform: uppercase;
+  letter-spacing: 0.45px;
+}
+.qff-inst-cell strong {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 900;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.qff-inst-btn {
+  cursor: pointer;
+  border-color: rgba(255, 159, 10, 0.4);
+}
+.qff-inst-btn:hover { background: #1c2a3f; }
+
+/* ForeFlight Terrain + ALTI STAB. N-1 Vertical Profile Drawer */
+.qff-profile-drawer {
+  background: rgba(11, 17, 27, 0.96);
+  border-top: 2px solid var(--ff-blue);
+  padding: 8px 10px 6px;
+  z-index: 650;
+  flex-shrink: 0;
+}
+.qff-profile-drawer.hidden { display: none !important; }
+.qff-prof-wrap { color: #f8fafc; }
+.qff-prof-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 5px;
+  font-size: 12px;
+  padding-right: 28px;
+}
+.qff-prof-svg {
+  width: 100%;
+  height: auto;
+  max-height: 170px;
+  display: block;
+}
+.qff-prof-close {
+  position: absolute;
+  top: 0;
+  right: 0;
+  border: none;
+  background: rgba(255, 69, 58, 0.85);
+  color: #fff;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+/* ==========================================================================
+   FOREFLIGHT PLATES BINDER TAB (Inline SIA Plate + MIAC 2 PDF + Apple Pencil)
+   ========================================================================== */
+.qff-binder-tabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 2px 0 10px;
+}
+.qff-binder-tab {
+  border: 1px solid var(--ff-border-hi);
+  background: var(--ff-surface);
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 8px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.qff-binder-tab.active {
+  background: var(--ff-blue);
+  border-color: #60a5fa;
+  color: #ffffff;
+  box-shadow: 0 2px 10px rgba(10, 132, 255, 0.35);
+}
+.qff-plate-stage {
+  background: var(--ff-surface);
+  border: 1px solid var(--ff-border-hi);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.qff-plate-stage-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  background: var(--ff-surface-2);
+  border-bottom: 1px solid var(--ff-border);
+}
+
+/* Apple Pencil / Touch Annotation Bar & Canvas */
+.qff-annot-slot {
+  padding: 6px 10px;
+  background: #101826;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+.qff-annot-bar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.qff-an-btn {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e2e8f0;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.qff-an-btn.active {
+  background: var(--ff-blue);
+  color: #ffffff;
+  border-color: var(--ff-blue);
+}
+.qff-an-btn:disabled { opacity: 0.35; cursor: default; }
+.qff-an-col {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+}
+.qff-an-col.active {
+  border-color: #ffffff;
+  box-shadow: 0 0 0 2px var(--ff-blue);
+}
+.qff-an-sep {
+  width: 1px;
+  height: 18px;
+  background: rgba(255, 255, 255, 0.15);
+  margin: 0 2px;
+}
+.qff-annot-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 40;
+  pointer-events: none;
+}
+
+/* ==========================================================================
+   FOREFLIGHT DARK COCKPIT: ⚡ IFR LIVE (Portrait Kneeboard)
    ========================================================================== */
 .efb-lock-banner {
   display: flex;
@@ -270,12 +695,13 @@ body.mode-efb.efb-tab-map .v2-main {
   justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
-  padding: 7px 11px;
+  padding: 8px 11px;
   border-radius: 10px;
-  background: rgba(14, 165, 233, 0.1);
-  border: 1px solid rgba(14, 165, 233, 0.35);
+  background: rgba(10, 132, 255, 0.12);
+  border: 1px solid rgba(10, 132, 255, 0.32);
   font-size: 12px;
   margin-bottom: 10px;
+  color: #e2e8f0;
 }
 
 .efb-phase-tabs {
@@ -291,37 +717,34 @@ body.mode-efb.efb-tab-map .v2-main {
   justify-content: center;
   padding: 9px 6px;
   border-radius: 11px;
-  border: 1.5px solid var(--border-strong);
-  background: var(--surface);
-  color: var(--text);
+  border: 1px solid var(--ff-border-hi);
+  background: var(--ff-surface);
+  color: #cbd5e1;
   cursor: pointer;
-  transition: all 0.14s;
 }
 .efb-phase-btn .ph-title { font-size: 12.5px; font-weight: 800; }
-.efb-phase-btn .ph-sub { font-size: 11px; font-family: var(--font-mono); color: var(--text-muted); margin-top: 2px; }
+.efb-phase-btn .ph-sub { font-size: 11px; font-family: var(--font-mono); color: #8e9bb0; margin-top: 2px; }
 .efb-phase-btn.active {
-  background: #0f2744;
+  background: rgba(10, 132, 255, 0.24);
   color: #ffffff;
-  border-color: #0ea5e9;
-  box-shadow: 0 3px 10px rgba(14, 165, 233, 0.28);
+  border-color: var(--ff-blue);
+  box-shadow: 0 0 14px rgba(10, 132, 255, 0.25);
 }
 .efb-phase-btn.active .ph-sub { color: #7dd3fc; }
-.efb-phase-btn.is-modified { border-color: #f59e0b; }
 .efb-phase-btn.is-modified::after {
   content: 'LIVE';
   font-size: 9px;
   font-weight: 900;
-  background: #f59e0b;
-  color: #0b192c;
+  background: var(--ff-amber);
+  color: #0b111b;
   padding: 1px 5px;
   border-radius: 4px;
   margin-top: 3px;
 }
 
-/* Tactile Cockpit Control Panel (Fuel + ATIS Real-Time Steppers) */
 .efb-ctrl-card {
-  background: var(--surface);
-  border: 1.5px solid var(--border-strong);
+  background: var(--ff-surface);
+  border: 1px solid var(--ff-border-hi);
   border-radius: 12px;
   padding: 10px 12px;
   margin-bottom: 10px;
@@ -334,11 +757,10 @@ body.mode-efb.efb-tab-map .v2-main {
   flex-wrap: wrap;
   margin-bottom: 8px;
 }
-
 .efb-fuel-mode-toggle {
   display: inline-flex;
-  background: var(--surface-alt);
-  border: 1px solid var(--border-strong);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--ff-border-hi);
   border-radius: 8px;
   padding: 2px;
   gap: 2px;
@@ -346,15 +768,15 @@ body.mode-efb.efb-tab-map .v2-main {
 .efb-fuel-mode-toggle button {
   border: none;
   background: transparent;
-  color: var(--text-muted);
-  font-size: 11.5px;
+  color: #94a3b8;
+  font-size: 11px;
   font-weight: 800;
-  padding: 5px 10px;
+  padding: 5px 9px;
   border-radius: 6px;
   cursor: pointer;
 }
 .efb-fuel-mode-toggle button.active {
-  background: #0284c7;
+  background: var(--ff-blue);
   color: #ffffff;
 }
 
@@ -366,10 +788,9 @@ body.mode-efb.efb-tab-map .v2-main {
 @media (max-width: 560px) {
   .efb-steppers-grid { grid-template-columns: 1fr; }
 }
-
 .efb-stepper {
-  background: var(--surface-alt);
-  border: 1px solid var(--border);
+  background: var(--ff-surface-2);
+  border: 1px solid var(--ff-border);
   border-radius: 10px;
   padding: 8px 10px;
 }
@@ -381,44 +802,43 @@ body.mode-efb.efb-tab-map .v2-main {
   margin-bottom: 6px;
 }
 .efb-stepper-lbl {
-  font-size: 11.5px;
+  font-size: 10.5px;
   font-weight: 800;
-  color: var(--text-muted);
+  color: #94a3b8;
   text-transform: uppercase;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.35px;
 }
 .efb-stepper-val {
   font-family: var(--font-mono);
   font-size: 20px;
   font-weight: 900;
-  color: var(--text);
+  color: #ffffff;
 }
-.efb-stepper-sub {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--text-muted);
-}
+.efb-stepper-sub { font-family: var(--font-mono); font-size: 11px; color: #94a3b8; }
 .efb-stepper-btns {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 5px;
 }
 .efb-step-btn {
-  min-height: 40px;
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
-  color: var(--text);
+  min-height: 38px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: #f8fafc;
   font-family: var(--font-mono);
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 800;
   border-radius: 8px;
   cursor: pointer;
   touch-action: manipulation;
 }
-.efb-step-btn:active { transform: scale(0.96); background: var(--accent); color: #fff; }
-.efb-step-btn.step-big { background: rgba(14, 165, 233, 0.1); border-color: rgba(14, 165, 233, 0.35); }
+.efb-step-btn:active { transform: scale(0.95); background: var(--ff-blue); }
+.efb-step-btn.step-big {
+  background: rgba(10, 132, 255, 0.16);
+  border-color: rgba(56, 189, 248, 0.38);
+  color: #7dd3fc;
+}
 
-/* Auto Fuel Projection Banner (TR0 actuel + ETE -> Arr / Dgmt) */
 .efb-proj-bar {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -426,14 +846,13 @@ body.mode-efb.efb-tab-map .v2-main {
   margin-top: 8px;
   padding: 8px 10px;
   border-radius: 9px;
-  background: rgba(245, 158, 11, 0.1);
-  border: 1px solid rgba(245, 158, 11, 0.4);
+  background: rgba(255, 159, 10, 0.12);
+  border: 1px solid rgba(255, 159, 10, 0.35);
   text-align: center;
 }
-.efb-proj-item span { display: block; font-size: 10.5px; color: var(--text-muted); font-weight: 700; }
+.efb-proj-item span { display: block; font-size: 10px; color: #cbd5e1; font-weight: 700; }
 .efb-proj-item strong { font-family: var(--font-mono); font-size: 15px; font-weight: 900; }
 
-/* HERO KPI CARDS (Alti Stab N-1, Masse/CG, Vz N-1, Mono DES) */
 .efb-hero-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -441,8 +860,8 @@ body.mode-efb.efb-tab-map .v2-main {
   margin-bottom: 10px;
 }
 .efb-kpi {
-  background: var(--surface);
-  border: 1.5px solid var(--border-strong);
+  background: var(--ff-surface);
+  border: 1px solid var(--ff-border-hi);
   border-radius: 12px;
   padding: 10px 12px;
   display: flex;
@@ -450,161 +869,44 @@ body.mode-efb.efb-tab-map .v2-main {
   gap: 2px;
 }
 .efb-kpi.kpi-hero {
-  border-color: #0ea5e9;
-  background: linear-gradient(180deg, rgba(14, 165, 233, 0.08), var(--surface));
+  border-color: rgba(56, 189, 248, 0.5);
+  background: linear-gradient(180deg, rgba(10, 132, 255, 0.18), var(--ff-surface));
 }
-.efb-kpi.kpi-ok { border-left: 5px solid #16a34a; }
-.efb-kpi.kpi-warn { border-left: 5px solid #f59e0b; background: rgba(245, 158, 11, 0.07); }
-.efb-kpi.kpi-danger { border-left: 5px solid #dc2626; background: rgba(220, 38, 38, 0.09); }
+.efb-kpi.kpi-ok { border-left: 4px solid var(--ff-green); }
+.efb-kpi.kpi-warn { border-left: 4px solid var(--ff-amber); background: rgba(255, 159, 10, 0.08); }
+.efb-kpi.kpi-danger { border-left: 4px solid var(--ff-red); background: rgba(255, 69, 58, 0.12); }
 
-.efb-kpi-lbl {
-  font-size: 11px;
-  font-weight: 800;
-  text-transform: uppercase;
-  color: var(--text-muted);
-  letter-spacing: 0.3px;
-}
-.efb-kpi-val {
-  font-family: var(--font-mono);
-  font-size: 24px;
-  font-weight: 900;
-  line-height: 1.15;
-  color: var(--text);
-}
-.efb-kpi-delta {
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  font-weight: 700;
-}
-.delta-up { color: #15803d; }
-.delta-down { color: #dc2626; }
-.delta-same { color: var(--text-muted); }
+.efb-kpi-lbl { font-size: 10.5px; font-weight: 800; text-transform: uppercase; color: #94a3b8; letter-spacing: 0.3px; }
+.efb-kpi-val { font-family: var(--font-mono); font-size: 24px; font-weight: 900; line-height: 1.15; color: #ffffff; }
+.efb-kpi-delta { font-family: var(--font-mono); font-size: 11.5px; font-weight: 700; }
+.delta-up { color: var(--ff-green); }
+.delta-down { color: var(--ff-red); }
+.delta-same { color: #8e9bb0; }
 
-/* Live Carton IFR Portrait Table */
-.efb-carton-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
+.efb-carton-table { width: 100%; border-collapse: collapse; font-size: 13px; color: #f1f5f9; }
 .efb-carton-table th,
-.efb-carton-table td {
-  padding: 7px 9px;
-  border-bottom: 1px solid var(--border);
-}
-.efb-carton-table th {
-  text-align: left;
-  font-size: 11px;
-  text-transform: uppercase;
-  color: var(--text-muted);
-  background: var(--surface-alt);
-}
-.efb-carton-table td.lbl {
-  font-weight: 700;
-  width: 44%;
-}
-.efb-carton-table td.val-live {
-  font-family: var(--font-mono);
-  font-weight: 900;
-  font-size: 14px;
-  text-align: right;
-}
-.efb-carton-table td.val-prep {
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  color: var(--text-muted);
-  text-align: right;
-  width: 24%;
-}
+.efb-carton-table td { padding: 7px 9px; border-bottom: 1px solid var(--ff-border); }
+.efb-carton-table th { text-align: left; font-size: 10.5px; text-transform: uppercase; color: #94a3b8; background: var(--ff-surface-2); }
+.efb-carton-table td.lbl { font-weight: 700; width: 44%; color: #cbd5e1; }
+.efb-carton-table td.val-live { font-family: var(--font-mono); font-weight: 900; font-size: 14px; text-align: right; color: #ffffff; }
+.efb-carton-table td.val-prep { font-family: var(--font-mono); font-size: 11.5px; color: #8e9bb0; text-align: right; width: 24%; }
 
-/* Portrait Notes Recap Box */
-.efb-notes-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 8px;
-  margin-top: 10px;
-}
-.efb-note-box {
-  background: var(--surface-alt);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 7px 9px;
-  font-size: 12px;
-}
-.efb-note-box strong {
-  display: block;
-  font-size: 10.5px;
-  text-transform: uppercase;
-  color: var(--text-muted);
-  margin-bottom: 2px;
-}
+.efb-notes-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 10px; }
+.efb-note-box { background: var(--ff-surface-2); border: 1px solid var(--ff-border); border-radius: 8px; padding: 7px 9px; font-size: 12px; color: #e2e8f0; }
+.efb-note-box strong { display: block; font-size: 10px; text-transform: uppercase; color: #94a3b8; margin-bottom: 2px; }
 
-/* Embedded Full-Height Cockpit Map Tab in EFB Mode */
-.efb-map-shell {
-  display: flex;
-  flex-direction: column;
-  height: calc(100vh - 54px - var(--v2-dock-h) - env(safe-area-inset-bottom, 0px));
-  height: calc(100dvh - 54px - var(--v2-dock-h) - env(safe-area-inset-bottom, 0px));
-  background: #0b192c;
-}
-.efb-map-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 6px 8px;
-  background: #0f2744;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.25);
-  flex-wrap: wrap;
-}
-.efb-map-canvas-wrap {
-  position: relative;
-  flex: 1;
-  min-height: 300px;
-}
-#efb-map-canvas {
-  width: 100%;
-  height: 100%;
-}
-
-/* Frozen Read-Only Log Cards for Portrait EFB */
 .efb-frozen-log-row {
   display: grid;
   grid-template-columns: 1.2fr 0.7fr 0.7fr 0.7fr 0.9fr;
   align-items: center;
   gap: 4px;
   padding: 7px 8px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--ff-border);
   font-size: 12.5px;
 }
 .efb-frozen-log-row.is-leg {
-  background: var(--surface-alt);
+  background: var(--ff-surface-2);
   font-family: var(--font-mono);
   font-size: 12px;
   padding: 5px 8px 5px 18px;
 }
-
-/* Night Mode Cockpit Refinements */
-body.night-mode .efb-kpi.kpi-hero {
-  background: linear-gradient(180deg, rgba(14, 165, 233, 0.16), var(--surface));
-}
-body.night-mode .delta-up { color: #4ade80; }
-body.night-mode .delta-down { color: #f87171; }
-body.night-mode .efb-phase-btn.active {
-  background: #0369a1;
-  border-color: #38bdf8;
-}
-
-/* Seamless Docked Map in 🚁 EFB VOL mode (leaves top switcher + bottom thumb dock visible!) */
-body.mode-efb.efb-tab-map #map-fullscreen-overlay {
-  top: 52px;
-  bottom: calc(var(--v2-dock-h) + env(safe-area-inset-bottom, 0px));
-  z-index: 840;
-}
-body.mode-efb.efb-tab-map #map-fullscreen-overlay [data-mcmd="close"] {
-  display: none;
-}
-body.mode-efb #proc-plate-overlay,
-body.mode-efb #miac2-pdf-overlay {
-  z-index: 1050;
-}
-

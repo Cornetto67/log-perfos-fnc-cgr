@@ -450,8 +450,9 @@
       const liveSt = global.EfbLive.ensureStageLive(efbLive, stageKey, fRes, nav[stageKey], state);
       return global.EfbLive.renderCartonLiveView(stageNum, state, nav[stageKey], fRes, tail, liveSt, ptsIndex);
     }
-    if (ui.qffTab === 'plates' && global.EfbLive) {
-      return global.EfbLive.renderPlatesBinderView(stageNum, state, nav, fRes, ui.binderId);
+    if (ui.qffTab === 'plates') {
+      if (global.EfbPlatesFF) return global.EfbPlatesFF.renderView(stageNum, nav, ptsIndex);
+      if (global.EfbLive) return global.EfbLive.renderPlatesBinderView(stageNum, state, nav, fRes, ui.binderId);
     }
     if (ui.qffTab === 'navlog' && global.EfbLive) {
       return global.EfbLive.renderNavLogView(stageNum, state, nav, fRes);
@@ -550,30 +551,28 @@
       });
     }
 
-    // Mount inline Apple Pencil Annotations & IndexedDB MIAC 2 PDF in ForeFlight Plates Binder!
-    if (ui.qffTab === 'plates') {
-      container.querySelectorAll('[data-qff-binder-tab]').forEach(b => {
-        b.onclick = () => {
-          ui.binderId = b.dataset.qffBinderTab;
+    // Bind ForeFlight Plates Browser / PDF.js Viewer + Apple Pencil + Plate-on-Map!
+    if (ui.qffTab === 'plates' && global.EfbPlatesFF) {
+      global.EfbPlatesFF.bindView(container, ui.stage, models.nav, ptsIndex, {
+        onRender: keepFocus => {
+          const ae = document.activeElement;
+          const wasSearch = keepFocus && ae && ae.id === 'qff-ff-search';
+          const pos = wasSearch ? ae.selectionStart : null;
+          render(false);
+          if (wasSearch) {
+            const next = document.getElementById('qff-ff-search');
+            if (next) {
+              next.focus();
+              try { if (pos != null) next.setSelectionRange(pos, pos); } catch (e) {}
+            }
+          }
+        },
+        onJumpMaps: () => {
+          ui.qffTab = 'maps';
           render();
-        };
+        },
+        onToast: msg => showToast(msg)
       });
-      const stageEl = container.querySelector('.qff-plate-stage[data-qff-binder-key]');
-      const annotSlot = document.getElementById('qff-inline-annot-slot');
-      const annotHost = document.getElementById('qff-inline-annot-host');
-      if (stageEl && annotSlot && annotHost && global.EfbAnnotate) {
-        global.EfbAnnotate.attach(annotHost, annotSlot, stageEl.dataset.qffBinderKey);
-      }
-      const pdfSlot = document.getElementById('qff-inline-pdf-slot');
-      if (pdfSlot && global.Miac2Manager) {
-        const pid = pdfSlot.dataset.pdfId;
-        global.Miac2Manager.getPdfBlobUrl(pid).then(url => {
-          const el = document.getElementById('qff-inline-pdf-slot');
-          if (!el) return;
-          if (!url) { el.innerHTML = 'PDF local introuvable dans IndexedDB.'; return; }
-          el.innerHTML = `<iframe src="${url}" class="miac2-pdf-frame" style="height:560px;"></iframe>`;
-        });
-      }
     }
 
     // Mount live Terrain + ALTI STAB. N-1 Profile inside En route Carton Live tab!

@@ -239,9 +239,10 @@ body.qff-tab-maps #map-fullscreen-overlay {
   z-index: 840;
   background: #0b111b;
 }
-/* Hide legacy v1.4 multi-button map toolbar & footer legend inside QuasiForeFlight! */
+/* Hide legacy v1.4 multi-button map toolbar, GNSS HUD & footer legend inside QuasiForeFlight! */
 body.qff-app #map-fullscreen-overlay > .map-fs-bar,
-body.qff-app #map-fullscreen-overlay > .map-fs-legend {
+body.qff-app #map-fullscreen-overlay > .map-fs-legend,
+body.qff-app #map-gnss-hud {
   display: none !important;
 }
 body.qff-app #proc-plate-overlay,
@@ -910,3 +911,183 @@ body.qff-app #miac2-pdf-overlay {
   font-size: 12px;
   padding: 5px 8px 5px 18px;
 }
+
+/* ==========================================================================
+   FOREFLIGHT PLATES BROWSER, BINDER CHIPS & GEO-REFERENCED PLATE-ON-MAP
+   ========================================================================== */
+.qff-ff-binder-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding: 2px 0 8px;
+}
+.qff-ff-binder-bar::-webkit-scrollbar { display: none; }
+
+.qff-pinned-chip {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--ff-border-hi);
+  background: var(--ff-surface);
+  border-radius: 9px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.qff-pinned-chip.active {
+  border-color: var(--ff-blue);
+  background: rgba(10, 132, 255, 0.24);
+}
+.qff-pin-open {
+  border: none;
+  background: transparent;
+  color: #f1f5f9;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 7px 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.qff-pin-open i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
+.qff-pin-x {
+  border: none;
+  border-left: 1px solid rgba(255, 255, 255, 0.1);
+  background: transparent;
+  color: #94a3b8;
+  font-size: 14px;
+  font-weight: 800;
+  padding: 6px 8px;
+  cursor: pointer;
+}
+.qff-pin-x:hover { color: #ff453a; }
+
+.qff-ff-cats {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+}
+@media (max-width: 560px) {
+  .qff-ff-cats { grid-template-columns: repeat(3, 1fr); }
+}
+.qff-ff-cat-btn {
+  border: 1px solid var(--ff-border-hi);
+  background: rgba(255, 255, 255, 0.04);
+  color: #cbd5e1;
+  border-radius: 8px;
+  padding: 6px 4px;
+  font-size: 11px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+}
+.qff-ff-cat-btn.active { color: #ffffff; font-weight: 800; }
+.qff-cat-cnt {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  background: rgba(255, 255, 255, 0.12);
+  padding: 1px 5px;
+  border-radius: 10px;
+}
+
+.qff-ff-plate-list {
+  display: flex;
+  flex-direction: column;
+}
+.qff-ff-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--ff-border);
+}
+.qff-ff-row:hover { background: rgba(255, 255, 255, 0.04); }
+.qff-ff-cbar {
+  width: 4px;
+  height: 32px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+.qff-ff-row-main {
+  flex: 1;
+  border: none;
+  background: transparent;
+  color: #f1f5f9;
+  text-align: left;
+  cursor: pointer;
+  padding: 2px 0;
+}
+.qff-ff-row-title { font-size: 13px; line-height: 1.25; }
+.qff-ff-row-sub { font-size: 11px; color: #94a3b8; margin-top: 2px; }
+
+.qff-dl-banner {
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(10, 132, 255, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  margin-bottom: 10px;
+  font-size: 12px;
+  color: #f1f5f9;
+}
+
+/* Floating Plate-on-Map Opacity Control Pill */
+.qff-pom-pill {
+  position: absolute;
+  left: 10px;
+  bottom: 58px;
+  z-index: 660;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(13, 20, 32, 0.94);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--ff-blue);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+  color: #f1f5f9;
+  font-size: 11.5px;
+  font-weight: 700;
+  max-width: calc(100vw - 20px);
+}
+.qff-pom-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 200px;
+}
+.qff-pom-pill input[type="range"] { width: 84px; accent-color: var(--ff-blue); }
+
+/* 2-Point Calibration Crosshair Pins */
+.qff-geo-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid #ffffff;
+  color: #ffffff;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+.qff-geo-pin.p1 { background: #ef4444; }
+.qff-geo-pin.p2 { background: #0a84ff; }
+.qff-geo-pin.hidden { display: none !important; }
+

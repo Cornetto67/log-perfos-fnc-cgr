@@ -26,6 +26,7 @@
         fullMapRef = m;
         weatherLayer = global.L.layerGroup().addTo(m);
         ringsLayer = global.L.layerGroup().addTo(m);
+        if (global.EfbPlateOnMap) global.EfbPlateOnMap.attachToMap(m);
       }
       return m;
     };

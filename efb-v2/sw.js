@@ -2,7 +2,7 @@
    efb-v2/sw.js — Service Worker PWA Hors-ligne dédié FENNEC Prep + EFB v2
    ========================================================================== */
 
-const APP_CACHE = 'fennec-efb-v2-app-v3';
+const APP_CACHE = 'fennec-efb-v2-app-v4';
 const TILE_CACHE = 'log-perfos-tiles-v1';
 
 const APP_ASSETS = [
@@ -10,12 +10,17 @@ const APP_ASSETS = [
   './index.html',
   './manifest.json',
   './css/v2.css',
+  './lib/pdf.min.js',
+  './lib/pdf.worker.min.js',
   './js/efb_weather.js',
   './js/efb_profile.js',
   './js/efb_annotate.js',
+  './js/efb_plate_on_map.js',
+  './js/efb_plates_ff.js',
   './js/qff_map_cockpit.js',
   './js/efb_live.js',
   './js/app_v2.js',
+  '../data/sia_plates_index.js',
   '../css/styles.css',
   '../lib/leaflet.css',
   '../lib/leaflet.js',

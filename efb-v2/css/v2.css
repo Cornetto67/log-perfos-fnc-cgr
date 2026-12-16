@@ -1,0 +1,610 @@
+/* ==========================================================================
+   efb-v2/css/v2.css — Ergonomie 2 Mondes : 📐 PRÉPA VOL vs 🚁 EFB VOL
+   Optimisé iPad mini Portrait sur la cuisse (744 × 1133) + PC Bureau
+   ========================================================================== */
+
+:root {
+  --v2-navy: #0b192c;
+  --v2-navy-2: #132844;
+  --v2-efb-accent: #0ea5e9;
+  --v2-live-amber: #f59e0b;
+  --v2-dock-h: 66px;
+}
+
+/* ==========================================================================
+   UNIFIED 2-WORLD HEADER
+   ========================================================================== */
+.v2-header {
+  position: sticky;
+  top: 0;
+  z-index: 900;
+  background: linear-gradient(180deg, var(--v2-navy) 0%, var(--v2-navy-2) 100%);
+  color: #f8fafc;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.25);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
+}
+
+.v2-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px;
+  flex-wrap: wrap;
+}
+
+.v2-brand-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.v2-mode-switch {
+  display: inline-flex;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 10px;
+  padding: 3px;
+  gap: 3px;
+}
+
+.v2-mode-btn {
+  border: none;
+  background: transparent;
+  color: #cbd5e1;
+  font-size: 12.5px;
+  font-weight: 800;
+  padding: 6px 12px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: all 0.14s;
+  white-space: nowrap;
+}
+.v2-mode-btn:hover { color: #ffffff; background: rgba(255, 255, 255, 0.08); }
+.v2-mode-btn.active[data-v2-mode="prepa"] {
+  background: #2563eb;
+  color: #ffffff;
+  box-shadow: 0 1px 6px rgba(37, 99, 235, 0.45);
+}
+.v2-mode-btn.active[data-v2-mode="efb"] {
+  background: linear-gradient(135deg, #0284c7, #0ea5e9);
+  color: #ffffff;
+  box-shadow: 0 1px 8px rgba(14, 165, 233, 0.5);
+}
+.v2-mode-btn.active[data-v2-mode="bases"] {
+  background: #475569;
+  color: #ffffff;
+}
+
+.v2-top-utils {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.v2-stage-pill {
+  display: inline-flex;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 8px;
+  padding: 2px;
+}
+.v2-st-btn {
+  border: none;
+  background: transparent;
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 5px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.v2-st-btn.active {
+  background: #f59e0b;
+  color: #0b192c;
+}
+
+.v2-top-utils select {
+  background: rgba(15, 23, 42, 0.7);
+  color: #f8fafc;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 7px;
+  padding: 5px 8px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* Sub-Navigation (PRÉPA & BASES) */
+.v2-subnav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px 8px;
+  background: rgba(9, 20, 36, 0.55);
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.v2-subnav.hidden { display: none !important; }
+
+.v2-sub-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(30, 41, 59, 0.6);
+  color: #e2e8f0;
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 6px 13px;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.14s;
+}
+.v2-sub-btn:hover { background: rgba(51, 65, 85, 0.8); }
+.v2-sub-btn.active {
+  background: #ffffff;
+  color: #0f2744;
+  border-color: #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+.v2-step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgba(148, 163, 184, 0.3);
+  font-size: 10.5px;
+  font-weight: 800;
+}
+.v2-sub-btn.active .v2-step-num {
+  background: #2563eb;
+  color: #ffffff;
+}
+.v2-sub-map {
+  margin-left: auto;
+  border-color: #38bdf8;
+  color: #7dd3fc;
+}
+
+/* Hide Prep-only utilities cleanly in EFB Cockpit Mode */
+body.mode-efb .v2-prepa-only { display: none !important; }
+body.mode-efb .v2-main {
+  padding-bottom: calc(var(--v2-dock-h) + 18px + env(safe-area-inset-bottom, 0px));
+  max-width: 820px;
+  margin: 0 auto;
+}
+body.mode-efb.efb-tab-map .v2-main {
+  max-width: none;
+  padding: 0;
+  padding-bottom: calc(var(--v2-dock-h) + env(safe-area-inset-bottom, 0px));
+}
+
+/* Sub-pills bar inside Prépa Perfos / Cartons */
+.v2-inner-subbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  padding: 6px 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.v2-inner-pills {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.v2-inner-pill {
+  border: 1px solid var(--border-strong);
+  background: var(--surface-alt);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 6px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.v2-inner-pill.active {
+  background: var(--accent);
+  color: #ffffff;
+  border-color: var(--accent);
+}
+
+/* ==========================================================================
+   EFB BOTTOM THUMB DOCK (iPad mini Portrait Kneeboard)
+   ========================================================================== */
+.v2-efb-dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 950;
+  height: calc(var(--v2-dock-h) + env(safe-area-inset-bottom, 0px));
+  padding: 6px 10px calc(6px + env(safe-area-inset-bottom, 0px));
+  background: rgba(11, 25, 44, 0.96);
+  backdrop-filter: blur(10px);
+  border-top: 1.5px solid rgba(56, 189, 248, 0.35);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.v2-efb-dock.hidden { display: none !important; }
+
+.v2-dock-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(30, 41, 59, 0.65);
+  color: #cbd5e1;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: all 0.14s;
+}
+.v2-dock-btn.active {
+  background: linear-gradient(135deg, #0284c7, #0ea5e9);
+  border-color: #7dd3fc;
+  color: #ffffff;
+  box-shadow: 0 2px 12px rgba(14, 165, 233, 0.45);
+}
+.v2-dock-ico { font-size: 20px; line-height: 1.05; }
+.v2-dock-lbl { font-size: 11.5px; font-weight: 800; letter-spacing: 0.2px; }
+
+/* ==========================================================================
+   EFB COCKPIT: ⚡ CARTON IFR LIVE (Portrait-First Tactile UI)
+   ========================================================================== */
+.efb-lock-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 7px 11px;
+  border-radius: 10px;
+  background: rgba(14, 165, 233, 0.1);
+  border: 1px solid rgba(14, 165, 233, 0.35);
+  font-size: 12px;
+  margin-bottom: 10px;
+}
+
+.efb-phase-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.efb-phase-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 6px;
+  border-radius: 11px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  transition: all 0.14s;
+}
+.efb-phase-btn .ph-title { font-size: 12.5px; font-weight: 800; }
+.efb-phase-btn .ph-sub { font-size: 11px; font-family: var(--font-mono); color: var(--text-muted); margin-top: 2px; }
+.efb-phase-btn.active {
+  background: #0f2744;
+  color: #ffffff;
+  border-color: #0ea5e9;
+  box-shadow: 0 3px 10px rgba(14, 165, 233, 0.28);
+}
+.efb-phase-btn.active .ph-sub { color: #7dd3fc; }
+.efb-phase-btn.is-modified { border-color: #f59e0b; }
+.efb-phase-btn.is-modified::after {
+  content: 'LIVE';
+  font-size: 9px;
+  font-weight: 900;
+  background: #f59e0b;
+  color: #0b192c;
+  padding: 1px 5px;
+  border-radius: 4px;
+  margin-top: 3px;
+}
+
+/* Tactile Cockpit Control Panel (Fuel + ATIS Real-Time Steppers) */
+.efb-ctrl-card {
+  background: var(--surface);
+  border: 1.5px solid var(--border-strong);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+.efb-ctrl-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.efb-fuel-mode-toggle {
+  display: inline-flex;
+  background: var(--surface-alt);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  padding: 2px;
+  gap: 2px;
+}
+.efb-fuel-mode-toggle button {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 5px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.efb-fuel-mode-toggle button.active {
+  background: #0284c7;
+  color: #ffffff;
+}
+
+.efb-steppers-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+@media (max-width: 560px) {
+  .efb-steppers-grid { grid-template-columns: 1fr; }
+}
+
+.efb-stepper {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+.efb-stepper-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.efb-stepper-lbl {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+.efb-stepper-val {
+  font-family: var(--font-mono);
+  font-size: 20px;
+  font-weight: 900;
+  color: var(--text);
+}
+.efb-stepper-sub {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.efb-stepper-btns {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+.efb-step-btn {
+  min-height: 40px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 800;
+  border-radius: 8px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.efb-step-btn:active { transform: scale(0.96); background: var(--accent); color: #fff; }
+.efb-step-btn.step-big { background: rgba(14, 165, 233, 0.1); border-color: rgba(14, 165, 233, 0.35); }
+
+/* Auto Fuel Projection Banner (TR0 actuel + ETE -> Arr / Dgmt) */
+.efb-proj-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(245, 158, 11, 0.1);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  text-align: center;
+}
+.efb-proj-item span { display: block; font-size: 10.5px; color: var(--text-muted); font-weight: 700; }
+.efb-proj-item strong { font-family: var(--font-mono); font-size: 15px; font-weight: 900; }
+
+/* HERO KPI CARDS (Alti Stab N-1, Masse/CG, Vz N-1, Mono DES) */
+.efb-hero-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.efb-kpi {
+  background: var(--surface);
+  border: 1.5px solid var(--border-strong);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.efb-kpi.kpi-hero {
+  border-color: #0ea5e9;
+  background: linear-gradient(180deg, rgba(14, 165, 233, 0.08), var(--surface));
+}
+.efb-kpi.kpi-ok { border-left: 5px solid #16a34a; }
+.efb-kpi.kpi-warn { border-left: 5px solid #f59e0b; background: rgba(245, 158, 11, 0.07); }
+.efb-kpi.kpi-danger { border-left: 5px solid #dc2626; background: rgba(220, 38, 38, 0.09); }
+
+.efb-kpi-lbl {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  letter-spacing: 0.3px;
+}
+.efb-kpi-val {
+  font-family: var(--font-mono);
+  font-size: 24px;
+  font-weight: 900;
+  line-height: 1.15;
+  color: var(--text);
+}
+.efb-kpi-delta {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.delta-up { color: #15803d; }
+.delta-down { color: #dc2626; }
+.delta-same { color: var(--text-muted); }
+
+/* Live Carton IFR Portrait Table */
+.efb-carton-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.efb-carton-table th,
+.efb-carton-table td {
+  padding: 7px 9px;
+  border-bottom: 1px solid var(--border);
+}
+.efb-carton-table th {
+  text-align: left;
+  font-size: 11px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  background: var(--surface-alt);
+}
+.efb-carton-table td.lbl {
+  font-weight: 700;
+  width: 44%;
+}
+.efb-carton-table td.val-live {
+  font-family: var(--font-mono);
+  font-weight: 900;
+  font-size: 14px;
+  text-align: right;
+}
+.efb-carton-table td.val-prep {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-muted);
+  text-align: right;
+  width: 24%;
+}
+
+/* Portrait Notes Recap Box */
+.efb-notes-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-top: 10px;
+}
+.efb-note-box {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 9px;
+  font-size: 12px;
+}
+.efb-note-box strong {
+  display: block;
+  font-size: 10.5px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 2px;
+}
+
+/* Embedded Full-Height Cockpit Map Tab in EFB Mode */
+.efb-map-shell {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 54px - var(--v2-dock-h) - env(safe-area-inset-bottom, 0px));
+  height: calc(100dvh - 54px - var(--v2-dock-h) - env(safe-area-inset-bottom, 0px));
+  background: #0b192c;
+}
+.efb-map-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  background: #0f2744;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.25);
+  flex-wrap: wrap;
+}
+.efb-map-canvas-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 300px;
+}
+#efb-map-canvas {
+  width: 100%;
+  height: 100%;
+}
+
+/* Frozen Read-Only Log Cards for Portrait EFB */
+.efb-frozen-log-row {
+  display: grid;
+  grid-template-columns: 1.2fr 0.7fr 0.7fr 0.7fr 0.9fr;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12.5px;
+}
+.efb-frozen-log-row.is-leg {
+  background: var(--surface-alt);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 5px 8px 5px 18px;
+}
+
+/* Night Mode Cockpit Refinements */
+body.night-mode .efb-kpi.kpi-hero {
+  background: linear-gradient(180deg, rgba(14, 165, 233, 0.16), var(--surface));
+}
+body.night-mode .delta-up { color: #4ade80; }
+body.night-mode .delta-down { color: #f87171; }
+body.night-mode .efb-phase-btn.active {
+  background: #0369a1;
+  border-color: #38bdf8;
+}
+
+/* Seamless Docked Map in 🚁 EFB VOL mode (leaves top switcher + bottom thumb dock visible!) */
+body.mode-efb.efb-tab-map #map-fullscreen-overlay {
+  top: 52px;
+  bottom: calc(var(--v2-dock-h) + env(safe-area-inset-bottom, 0px));
+  z-index: 840;
+}
+body.mode-efb.efb-tab-map #map-fullscreen-overlay [data-mcmd="close"] {
+  display: none;
+}
+body.mode-efb #proc-plate-overlay,
+body.mode-efb #miac2-pdf-overlay {
+  z-index: 1050;
+}
+

@@ -245,6 +245,10 @@ body.qff-app #map-fullscreen-overlay > .map-fs-legend,
 body.qff-app #map-gnss-hud {
   display: none !important;
 }
+body.qff-app #map-goto-panel {
+  position: relative;
+  z-index: 750;
+}
 body.qff-app #proc-plate-overlay,
 body.qff-app #miac2-pdf-overlay {
   z-index: 1060;

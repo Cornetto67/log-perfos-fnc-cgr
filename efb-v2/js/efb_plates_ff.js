@@ -97,14 +97,30 @@
       }
     }
 
-    // 2. Fetch from same-origin GitHub Pages / local server (../data/sia_plates/...) — zero XFO/CORS block!
-    const relUrl = '../' + plate.localPath;
-    const res = await fetch(relUrl);
-    if (!res.ok) {
-      throw new Error(`Fiche ${plate.name} non encore téléchargée (HTTP ${res.status}). Lancez une mise à jour AIRAC ou utilisez le lien SIA en ligne.`);
+    // 2. Fetch from same-origin (HTTP/HTTPS) OR GitHub Pages CORS-* mirror (when opened via file:// on PC!)
+    const GH_MIRROR = 'https://cornetto67.github.io/log-perfos-fnc-cgr/';
+    const candidates = location.protocol === 'file:'
+      ? [GH_MIRROR + plate.localPath]
+      : ['../' + plate.localPath, GH_MIRROR + plate.localPath];
+
+    let buf = null;
+    let lastErr = null;
+    for (const url of candidates) {
+      try {
+        const res = await fetch(url);
+        if (res.ok) {
+          const b = await res.arrayBuffer();
+          if (b && b.byteLength > 100) { buf = b; break; }
+        } else {
+          lastErr = new Error(`HTTP ${res.status}`);
+        }
+      } catch (e) {
+        lastErr = e;
+      }
     }
-    const buf = await res.arrayBuffer();
-    if (buf.byteLength < 100) throw new Error('Fichier PDF vide ou invalide');
+    if (!buf) {
+      throw new Error(`Fiche ${plate.name} inaccessible hors-ligne (${lastErr ? lastErr.message : 'réseau'}). Ouvrez en Wi-Fi ou utilisez le bouton SIA en ligne.`);
+    }
 
     // Auto-cache into IndexedDB for offline flight!
     if (global.AiracEngine) {

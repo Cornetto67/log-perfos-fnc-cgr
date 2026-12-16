@@ -38,10 +38,26 @@
 
   function configurePdfJs() {
     if (global.pdfjsLib && !global.pdfjsLib._qffWorkerSet) {
-      global.pdfjsLib.GlobalWorkerOptions.workerSrc = './lib/pdf.worker.min.js';
+      if (location.protocol !== 'file:') {
+        global.pdfjsLib.GlobalWorkerOptions.workerSrc = './lib/pdf.worker.min.js';
+      }
       global.pdfjsLib._qffWorkerSet = true;
     }
     return global.pdfjsLib || null;
+  }
+
+  let fileWorkerReady = null;
+  function ensureFileProtocolWorker() {
+    if (location.protocol !== 'file:' || global.pdfjsWorker) return Promise.resolve();
+    if (fileWorkerReady) return fileWorkerReady;
+    fileWorkerReady = new Promise(resolve => {
+      const s = document.createElement('script');
+      s.src = './lib/pdf.worker.min.js';
+      s.onload = () => resolve();
+      s.onerror = () => resolve();
+      document.head.appendChild(s);
+    });
+    return fileWorkerReady;
   }
 
   /**
@@ -50,6 +66,7 @@
   async function renderPdfToCanvas(pdfBuffer, pageNum, canvas, scale = 1.8) {
     const lib = configurePdfJs();
     if (!lib) throw new Error('PDF.js non chargé');
+    await ensureFileProtocolWorker();
     // Clone Uint8Array so PDF.js worker transfer doesn't detach caller's cached buffer!
     const bytes = new Uint8Array(pdfBuffer instanceof ArrayBuffer ? pdfBuffer.slice(0) : pdfBuffer);
     const doc = await lib.getDocument({ data: bytes }).promise;

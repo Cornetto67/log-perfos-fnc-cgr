@@ -54,7 +54,14 @@
   function clickLegacyMapCmd(cmd) {
     const ov = document.getElementById('map-fullscreen-overlay');
     if (!ov) return;
-    const btn = ov.querySelector(`.map-fs-bar [data-mcmd="${cmd}"]`);
+    const btn = ov.querySelector(`.map-fs-bar [data-map-cmd="${cmd}"]`);
+    if (btn) btn.click();
+  }
+
+  function clickLegacyMapToggle(toggleKey) {
+    const ov = document.getElementById('map-fullscreen-overlay');
+    if (!ov) return;
+    const btn = ov.querySelector(`.map-fs-bar [data-map-toggle="${toggleKey}"]`);
     if (btn) btn.click();
   }
 
@@ -326,7 +333,7 @@
 
       layersPop.querySelectorAll('[data-qff-bm]').forEach(b => {
         b.onclick = () => {
-          const sel = document.getElementById('map-fs-basemap');
+          const sel = document.getElementById('map-basemap-select');
           if (sel) {
             sel.value = b.dataset.qffBm;
             sel.dispatchEvent(new Event('change'));
@@ -334,6 +341,14 @@
           renderPopovers();
         };
       });
+      const toggleMap = {
+        ifr: 'showIfrRoutes',
+        vfr: 'showVfrZones',
+        procs: 'showProcs',
+        nearby: 'showNearby',
+        e1: 'showE1',
+        e2: 'showE2'
+      };
       layersPop.querySelectorAll('[data-qff-lyr]').forEach(b => {
         b.onclick = async () => {
           const k = b.dataset.qffLyr;
@@ -363,8 +378,8 @@
             qffUi.openPopover = null;
             clickLegacyMapCmd('fit');
             syncOverlayChrome();
-          } else {
-            clickLegacyMapCmd(k);
+          } else if (toggleMap[k]) {
+            clickLegacyMapToggle(toggleMap[k]);
             renderPopovers();
           }
         };

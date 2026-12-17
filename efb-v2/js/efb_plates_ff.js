@@ -655,6 +655,71 @@
     ui.mode = 'browser';
   }
 
+  /**
+   * Find the best matching official SIA chart (preferring auto-georeferenced!) for a procedure or airport ground chart.
+   */
+  function findBestSiaPlate(icao, role, procObj) {
+    const plates = getPlatesForIcao(icao);
+    if (!plates.length) return null;
+    const isGeo = p => !!(global.EfbPlateOnMap && global.EfbPlateOnMap.hasGeoRef(p));
+
+    if (role === 'airport') {
+      const adcs = plates.filter(p => p.cat === 'airport');
+      adcs.sort((a, b) => (isGeo(b) - isGeo(a)) || (/ADC/i.test(b.name) - /ADC/i.test(a.name)));
+      return adcs[0] || plates[0];
+    }
+
+    const wantCat = role === 'dep' ? 'departure' : (role === 'star' ? 'arrival' : 'approach');
+    const pool = plates.filter(p => p.cat === wantCat);
+    if (!pool.length) return null;
+
+    const pName = ((procObj && procObj.n) || '').toUpperCase();
+    const pRwy = ((procObj && procObj.r) || '').toUpperCase().replace(/[^0-9LRC]/g, '');
+    const pType = ((procObj && procObj.t) || '').toUpperCase();
+    // Extract runway digits like 16, 04L, 34R from proc name if r missing
+    const mRwy = pRwy || ((pName.match(/\b(?:RWY|RW)?\s*(\d{2}[LRC]?)\b/) || [])[1] || '');
+    const tokens = pName.replace(/[^A-Z0-9]+/g, ' ').split(' ').filter(t => t.length >= 2 && !['RWY', 'VIA', 'RNAV', 'FNA', 'INA'].includes(t));
+
+    let best = null, bestScore = -1;
+    for (const pl of pool) {
+      const up = (pl.name || '').toUpperCase();
+      let sc = 0;
+      if (isGeo(pl)) sc += 30;
+      if (mRwy && new RegExp(`(?:RWY\\s*|\\b)${mRwy}\\b`).test(up)) sc += 40;
+      if (pType && up.includes(pType)) sc += 20;
+      if (wantCat === 'approach' && /\bFNA\b/.test(up)) sc += 12;
+      if (wantCat === 'approach' && /\bRNP\b/.test(pName) && /\bRNP\b/.test(up)) sc += 18;
+      if (wantCat === 'approach' && /\bILS\b/.test(pName) && /\bILS\b/.test(up)) sc += 18;
+      tokens.forEach(tok => { if (up.includes(tok)) sc += 6; });
+      if (sc > bestScore) { bestScore = sc; best = pl; }
+    }
+    return best || pool[0];
+  }
+
+  /**
+   * 1-tap Plate on Map directly from the Maps sidebar (auto-georeferenced SIA chart -> instant overlay!)
+   */
+  async function overlayPlateOnMapQuick(plate, ptsIndex, onToast) {
+    if (!plate || !global.EfbPlateOnMap) return false;
+    try {
+      const buf = await loadPlatePdfBuffer(plate);
+      if (global.EfbPlateOnMap.hasGeoRef(plate)) {
+        await global.EfbPlateOnMap.showCalibratedPlate(plate, buf, () =>
+          global.EfbPlateOnMap.openCalibrationModal(plate, buf, ptsIndex, [plate.icao], () => {})
+        );
+        if (onToast) onToast(`📌 ${plate.icao} ${plate.name} affichée en transparence sur la carte`);
+        return true;
+      }
+      await global.EfbPlateOnMap.openCalibrationModal(plate, buf, ptsIndex, [plate.icao], () => {
+        if (onToast) onToast(`📌 ${plate.icao} ${plate.name} calée et affichée sur la carte`);
+      });
+      return true;
+    } catch (err) {
+      if (onToast) onToast('⚠ ' + (err.message || err));
+      return false;
+    }
+  }
+
   global.EfbPlatesFF = {
     ui,
     getCatalog,
@@ -665,6 +730,8 @@
     downloadPlatesBatch,
     cancelDownload,
     openAirportPlates,
+    findBestSiaPlate,
+    overlayPlateOnMapQuick,
     renderView,
     bindView
   };

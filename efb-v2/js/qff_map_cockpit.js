@@ -378,7 +378,7 @@
         ? [p.info.desc, p.navaidFreq].filter(Boolean).join(' · ')
         : 'Point inconnu (cliquer pour remplacer)';
 
-      // Attached procedure ribbons (ForeFlight style: SID attached under DEP, STAR+Percée attached above ARR!)
+      // Attached procedure ribbons (ForeFlight style: SID under DEP, STAR+Percée above ARR, with 1-tap 📌 Plate on Map!)
       const arrProcRibbons = isArr ? `
         ${procs.star ? `
           <div class="qff-proc-ribbon star">
@@ -386,6 +386,7 @@
               <span>🛬 STAR · <strong>${esc(procs.star.proc.n)}</strong></span>
               <span class="mono">${procs.star.procNm} Nm</span>
             </button>
+            <button type="button" class="qff-pr-plate" data-sb-pom-proc="star" data-icao="${esc(p.code)}" title="Afficher la vraie fiche SIA en transparence sur la carte">📌</button>
             <button type="button" class="qff-pr-plate" data-action="open-proc-plate" data-key="${stKey}_star" title="Ouvrir la fiche STAR">📄</button>
           </div>` : ''}
         ${procs.iap ? `
@@ -394,6 +395,7 @@
               <span>🎯 PERCÉE · <strong>${esc(procs.iap.proc.n)}</strong></span>
               <span class="mono">${procs.iap.procNm} Nm</span>
             </button>
+            <button type="button" class="qff-pr-plate" data-sb-pom-proc="iap" data-icao="${esc(p.code)}" title="Afficher la vraie fiche SIA en transparence sur la carte">📌</button>
             <button type="button" class="qff-pr-plate" data-action="open-proc-plate" data-key="${stKey}_iap" title="Ouvrir la fiche Percée">📄</button>
           </div>` : ''}
       ` : '';
@@ -404,6 +406,7 @@
             <span>🛫 SID · <strong>${esc(procs.dep.proc.n)}</strong></span>
             <span class="mono">${procs.dep.procNm} Nm</span>
           </button>
+          <button type="button" class="qff-pr-plate" data-sb-pom-proc="dep" data-icao="${esc(p.code)}" title="Afficher la vraie fiche SIA en transparence sur la carte">📌</button>
           <button type="button" class="qff-pr-plate" data-action="open-proc-plate" data-key="${stKey}_dep" title="Ouvrir la fiche SID">📄</button>
         </div>` : '';
 
@@ -438,6 +441,7 @@
             ${metarLine}
             <div class="qff-as-grid">
               ${isAd ? `<button type="button" class="qff-as-btn" data-sb-plates="${esc(p.code)}">📑 Cartes</button>` : ''}
+              ${isAd ? `<button type="button" class="qff-as-btn" data-sb-pom-proc="airport" data-icao="${esc(p.code)}" title="Afficher la carte sol ADC en transparence sur la carte">📌 Sol ADC</button>` : ''}
               ${p.found ? `<button type="button" class="qff-as-btn" data-sb-dto="${listIdx}">D→ GO TO</button>` : ''}
               ${p.found ? `<button type="button" class="qff-as-btn" data-sb-center="${listIdx}">🎯 Carte</button>` : ''}
               <button type="button" class="qff-as-btn ${qffUi.wpActionMode === 'replace' ? 'active' : ''}" data-sb-mode="replace">✎ Remplacer</button>
@@ -976,6 +980,28 @@
       b.onclick = e => {
         e.stopPropagation();
         if (lastCtx.onOpenProc) lastCtx.onOpenProc(stKey, b.dataset.sbProc);
+      };
+    });
+
+    // Bind 1-tap 📌 Plate on Map directly from Sidebar Procedure Ribbons & Airport Action Sheet!
+    sb.querySelectorAll('[data-sb-pom-proc]').forEach(b => {
+      b.onclick = async e => {
+        e.stopPropagation();
+        if (!global.EfbPlatesFF || !global.EfbPlatesFF.findBestSiaPlate) return;
+        const role = b.dataset.sbPomProc;
+        const icao = b.dataset.icao || (role === 'dep' ? nav.dep : nav.arr);
+        const procObj = role === 'dep' ? (procs.dep && procs.dep.proc)
+          : (role === 'star' ? (procs.star && procs.star.proc)
+          : (role === 'iap' ? (procs.iap && procs.iap.proc) : null));
+        const plate = global.EfbPlatesFF.findBestSiaPlate(icao, role, procObj);
+        if (!plate) {
+          if (lastCtx.onOpenAirportPlates) lastCtx.onOpenAirportPlates(icao);
+          return;
+        }
+        await global.EfbPlatesFF.overlayPlateOnMapQuick(plate, lastCtx.ptsIndex, msg => {
+          const t = document.getElementById('toast');
+          if (t) { t.textContent = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2600); }
+        });
       };
     });
 

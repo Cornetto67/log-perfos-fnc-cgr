@@ -1045,12 +1045,13 @@ body.qff-app #miac2-pdf-overlay {
   color: #f1f5f9;
 }
 
-/* Floating Plate-on-Map Opacity Control Pill */
+/* Floating Plate-on-Map Opacity Control Pill (bottom-right so never hidden behind left ☰ sidebar!) */
 .qff-pom-pill {
   position: absolute;
-  left: 10px;
+  right: 10px;
+  left: auto;
   bottom: 58px;
-  z-index: 660;
+  z-index: 1065;
   display: flex;
   align-items: center;
   gap: 7px;
@@ -1059,7 +1060,7 @@ body.qff-app #miac2-pdf-overlay {
   background: rgba(13, 20, 32, 0.94);
   backdrop-filter: blur(12px);
   border: 1px solid var(--ff-blue);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
   color: #f1f5f9;
   font-size: 11.5px;
   font-weight: 700;
@@ -1143,7 +1144,7 @@ body.qff-app .modal-hdr {
   pointer-events: none;
 }
 body.qff-app .qff-inst-strip { z-index: 1040 !important; }
-body.qff-app .qff-pom-pill { z-index: 1045 !important; }
+body.qff-app .qff-pom-pill { z-index: 1065 !important; }
 body.qff-app .qff-popover { z-index: 1060 !important; }
 body.qff-app .qff-map-bar { z-index: 1080 !important; }
 body.qff-app #map-goto-panel { z-index: 1090 !important; }

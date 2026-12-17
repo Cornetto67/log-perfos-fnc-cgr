@@ -220,11 +220,28 @@
     if (bCl) bCl.onclick = () => clearOverlay();
   }
 
+  function getEffectiveGeo(plateOrId) {
+    const pid = typeof plateOrId === 'string' ? plateOrId : (plateOrId && plateOrId.id);
+    if (pid && georefs && georefs[pid] && georefs[pid].bounds) {
+      return Object.assign({ source: 'manual' }, georefs[pid]);
+    }
+    const autoG = (plateOrId && typeof plateOrId === 'object') ? (plateOrId.geo || plateOrId.g) : null;
+    if (autoG && Array.isArray(autoG.b) && autoG.b.length === 2 && Array.isArray(autoG.c) && autoG.c.length === 4) {
+      return {
+        bounds: autoG.b,
+        crop: { left: autoG.c[0], top: autoG.c[1], right: autoG.c[2], bottom: autoG.c[3] },
+        page: 1,
+        source: 'auto'
+      };
+    }
+    return null;
+  }
+
   /**
-   * Apply a calibrated plate onto the moving map immediately!
+   * Apply a calibrated (manual OR automatic SIA AIRAC!) plate onto the moving map immediately!
    */
   async function showCalibratedPlate(plateMeta, pdfBuffer, recalCb) {
-    const geo = georefs[plateMeta.id];
+    const geo = getEffectiveGeo(plateMeta);
     if (!geo || !geo.bounds) return false;
     const imgUrl = await buildCroppedPlateImage(pdfBuffer, geo.page || 1, geo.crop);
     activeOverlay = {
@@ -236,6 +253,7 @@
       bounds: geo.bounds,
       page: geo.page || 1,
       crop: geo.crop,
+      source: geo.source || 'auto',
       recalCb
     };
     redrawOnMap(true);
@@ -406,7 +424,7 @@
     };
   }
 
-  function hasGeoRef(plateId) { return !!(georefs && georefs[plateId] && georefs[plateId].bounds); }
+  function hasGeoRef(plateOrId) { return !!getEffectiveGeo(plateOrId); }
   function getGeoRefs() { return georefs; }
   function getActiveOverlay() { return activeOverlay; }
 
@@ -420,6 +438,7 @@
     showCalibratedPlate,
     openCalibrationModal,
     hasGeoRef,
+    getEffectiveGeo,
     getGeoRefs,
     getActiveOverlay
   };

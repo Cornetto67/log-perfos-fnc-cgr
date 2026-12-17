@@ -1095,3 +1095,235 @@ body.qff-app #miac2-pdf-overlay {
 .qff-geo-pin.p2 { background: #0a84ff; }
 .qff-geo-pin.hidden { display: none !important; }
 
+/* ==========================================================================
+   MODALS ABOVE FULL-BLEED FOREFLIGHT MAP (Routes, Procedures, Points, PDF)
+   ========================================================================== */
+body.qff-app .modal-backdrop {
+  z-index: 1200 !important;
+}
+body.qff-app .modal-box {
+  background: #131c2b;
+  color: #f1f5f9;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+body.qff-app .modal-hdr {
+  border-bottom-color: rgba(255, 255, 255, 0.12);
+}
+
+/* ==========================================================================
+   FOREFLIGHT FPL EXPANDABLE ROUTE & PROCEDURE BUILDER DRAWER
+   ========================================================================== */
+#qff-fpl-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.qff-fpl-toprow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+.qff-fpl-edit-toggle {
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: rgba(10, 132, 255, 0.22);
+  color: #7dd3fc;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 4px 9px;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.qff-fpl-edit-toggle.active {
+  background: #30d158;
+  border-color: #30d158;
+  color: #0b111b;
+}
+.qff-wp-pill-wrap {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 7px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.qff-wp-pill-wrap.is-sel {
+  box-shadow: 0 0 0 2px #ff9f0a;
+}
+.qff-wp-bubble.is-unknown {
+  border-color: #ff453a;
+  color: #fca5a5;
+}
+.qff-wp-del {
+  border: none;
+  background: rgba(255, 69, 58, 0.25);
+  color: #fca5a5;
+  font-size: 13px;
+  font-weight: 900;
+  padding: 2px 6px;
+  cursor: pointer;
+  line-height: 1.25;
+}
+.qff-wp-del:hover { background: #ff453a; color: #fff; }
+.qff-proc-chip.ghost {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px dashed rgba(148, 163, 184, 0.55);
+  color: #cbd5e1;
+}
+.qff-fpl-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+.qff-fpl-ed-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.qff-fpl-inp {
+  flex: 1;
+  min-height: 34px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: #0b111b;
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 700;
+  outline: none;
+}
+.qff-fpl-inp:focus { border-color: #0a84ff; }
+.qff-fpl-btn {
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.07);
+  color: #f1f5f9;
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 6px 9px;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.qff-fpl-btn:disabled { opacity: 0.35; cursor: default; }
+.qff-fpl-btn.primary { background: #0a84ff; border-color: #0a84ff; color: #fff; }
+.qff-fpl-btn.sid { background: rgba(124, 58, 237, 0.28); border-color: #8b5cf6; color: #ddd6fe; }
+.qff-fpl-btn.iap { background: rgba(219, 39, 119, 0.28); border-color: #ec4899; color: #fbcfe8; }
+.qff-fpl-btn.danger { background: rgba(255, 69, 58, 0.18); border-color: rgba(255, 69, 58, 0.5); color: #fca5a5; }
+.qff-fpl-actions {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.qff-fpl-selbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(255, 159, 10, 0.14);
+  border: 1px solid rgba(255, 159, 10, 0.45);
+  font-size: 11.5px;
+  color: #fde68a;
+}
+.qff-wp-ac {
+  position: absolute;
+  top: 38px;
+  left: 0;
+  right: 0;
+  z-index: 800;
+  background: #0d1420;
+  border: 1px solid #0a84ff;
+  border-radius: 9px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.65);
+  max-height: 220px;
+  overflow-y: auto;
+}
+.qff-wp-ac-item {
+  width: 100%;
+  border: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: transparent;
+  color: #f1f5f9;
+  padding: 7px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+}
+.qff-wp-ac-item:hover { background: rgba(10, 132, 255, 0.22); }
+.qff-ac-type {
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(56, 189, 248, 0.18);
+  color: #7dd3fc;
+}
+
+/* ==========================================================================
+   COMPLETE FENNEC PERFO SUITE SUB-TABS (⚡ Perfos)
+   ========================================================================== */
+.qff-perf-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.qff-perf-tabs {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--ff-surface);
+  border: 1px solid var(--ff-border-hi);
+}
+@media (max-width: 560px) {
+  .qff-perf-tabs { grid-template-columns: repeat(2, 1fr); }
+}
+.qff-perf-tab {
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 7px 6px;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.qff-perf-tab.active {
+  background: var(--ff-blue);
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(10, 132, 255, 0.35);
+}
+.qff-perfo-sheet .card {
+  background: var(--ff-surface);
+  border-color: var(--ff-border-hi);
+  color: #f1f5f9;
+}
+.qff-perfo-sheet .perfo-table td,
+.qff-perfo-sheet .perfo-table th,
+.qff-perfo-sheet .cifr-table td,
+.qff-perfo-sheet .cifr-table th {
+  border-color: rgba(255, 255, 255, 0.14);
+}
+.qff-perfo-sheet input.cell-input,
+.qff-perfo-sheet select.cell-input,
+.qff-perfo-sheet textarea.cell-input {
+  background: #0b111b;
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+

@@ -186,7 +186,8 @@
       kind: 'sia',
       localPath: ch.l,
       siaUrl: ch.u,
-      sz: ch.sz || null
+      sz: ch.sz || null,
+      geo: ch.g || null
     };
   }
 
@@ -294,7 +295,8 @@
     // 2. VIEWER MODE (High-Res PDF.js Canvas + Zoom + Pages + Apple Pencil + Plate on Map!)
     if (ui.mode === 'viewer' && ui.activePlate) {
       const pl = ui.activePlate;
-      const isGeo = global.EfbPlateOnMap && global.EfbPlateOnMap.hasGeoRef(pl.id);
+      const geoInfo = global.EfbPlateOnMap && global.EfbPlateOnMap.getEffectiveGeo ? global.EfbPlateOnMap.getEffectiveGeo(pl) : null;
+      const isGeo = !!geoInfo;
       const isCached = pl.kind === 'miac2' || cachedIds.has(pl.id);
 
       return `
@@ -438,7 +440,8 @@
           ${visiblePlates.slice(0, 120).map(pl => {
             const cCol = pl.kind === 'miac2' ? '#b45309' : catColor(pl.cat);
             const isCached = pl.kind === 'miac2' || cachedIds.has(pl.id);
-            const isGeo = global.EfbPlateOnMap && global.EfbPlateOnMap.hasGeoRef(pl.id);
+            const geoInfo = global.EfbPlateOnMap && global.EfbPlateOnMap.getEffectiveGeo ? global.EfbPlateOnMap.getEffectiveGeo(pl) : null;
+            const isGeo = !!geoInfo;
             return `
               <div class="qff-ff-row">
                 <span class="qff-ff-cbar" style="background:${cCol};"></span>
@@ -451,10 +454,10 @@
                     <span>${pl.kind === 'miac2' ? '🎖 MIAC 2 Local' : esc(pl.cat.toUpperCase())}</span>
                     ${pl.sz ? ` · <span>${pl.sz} Ko</span>` : ''}
                     ${isCached ? ' · <span style="color:#30d158;font-weight:700;">✓ Hors-ligne</span>' : ''}
-                    ${isGeo ? ' · <span style="color:#0a84ff;font-weight:700;">📌 GeoRef</span>' : ''}
+                    ${isGeo ? ` · <span style="color:#38bdf8;font-weight:700;">📌 ${geoInfo.source === 'auto' ? 'Auto-GeoRef' : 'GeoRef'}</span>` : ''}
                   </div>
                 </button>
-                <button type="button" class="btn btn-sm" style="min-height:34px;flex-shrink:0;" data-ffp-tomap="${esc(pl.id)}" title="Poser cette fiche sur la carte">📌</button>
+                <button type="button" class="btn btn-sm ${isGeo ? 'btn-primary' : ''}" style="min-height:34px;flex-shrink:0;" data-ffp-tomap="${esc(pl.id)}" title="${isGeo ? 'Afficher directement sur la carte (auto-géoréférencée)' : 'Caler et poser sur la carte'}">📌</button>
               </div>`;
           }).join('') || `
             <div style="padding:26px;text-align:center;color:#94a3b8;font-size:13px;">
@@ -475,15 +478,16 @@
     const allMiac2 = global.Miac2Manager ? global.Miac2Manager.getAllPdfs().map(miac2ToPlateObj) : [];
 
     function findPlateById(pid) {
-      let hit = pinnedBinder.find(x => x.id === pid);
-      if (hit) return hit;
-      hit = allMiac2.find(x => x.id === pid);
-      if (hit) return hit;
       const cat = getCatalog();
+      // Prefer live catalog entry so fresh AIRAC auto-georef (`ch.g`) always applies even to previously pinned chips!
       for (const ic of Object.keys(cat.ads || {})) {
         const ch = (cat.ads[ic] || []).find(x => x.id === pid);
         if (ch) return siaToPlateObj(ic, ch);
       }
+      let hit = allMiac2.find(x => x.id === pid);
+      if (hit) return hit;
+      hit = pinnedBinder.find(x => x.id === pid);
+      if (hit) return hit;
       return null;
     }
 
@@ -501,7 +505,7 @@
       try {
         const buf = await loadPlatePdfBuffer(plate);
         const sug = suggestedPointsForIcao(plate.icao);
-        if (!forceRecal && global.EfbPlateOnMap.hasGeoRef(plate.id)) {
+        if (!forceRecal && global.EfbPlateOnMap.hasGeoRef(plate)) {
           await global.EfbPlateOnMap.showCalibratedPlate(plate, buf, () => sendPlateToMap(plate, true));
           if (callbacks.onJumpMaps) callbacks.onJumpMaps();
           if (callbacks.onToast) callbacks.onToast(`📌 Fiche ${plate.icao} ${plate.name} affichée sur Maps !`);

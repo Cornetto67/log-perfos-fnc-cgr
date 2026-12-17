@@ -10097,15 +10097,52 @@ window.FPL_LOGOS = {
     const { mainPts, dgmtPts } = collectCoords(navStage);
     const bounds = [];
 
+    const procs = navStage && navStage.procedures;
+    const procsVisible = !!(opts.showProcs !== false && procs);
+    const hasDepProc = !!(procsVisible && procs.dep && procs.dep.mainLatLngs && procs.dep.mainLatLngs.length >= 2);
+    const hasArrProc = !!(procsVisible && (
+      (procs.star && procs.star.mainLatLngs && procs.star.mainLatLngs.length >= 2) ||
+      (procs.iap && procs.iap.mainLatLngs && procs.iap.mainLatLngs.length >= 2)
+    ));
+
     if (mainPts.length >= 2) {
-      const latlngs = mainPts.map(p => [p.info.lat, p.info.lon]);
-      L.polyline(latlngs, { color: colorMain, weight: interactive ? 4 : 3, opacity: 0.92 }).addTo(grp);
-      if (showLegLabels) {
-        for (let i = 0; i < mainPts.length - 1; i++) {
-          const seg = navStage.main.segments[mainPts[i].idx];
+      for (let i = 0; i < mainPts.length - 1; i++) {
+        const pA = mainPts[i];
+        const pB = mainPts[i + 1];
+        const isDepLeg = (i === 0 && hasDepProc);
+        const isArrLeg = (i === mainPts.length - 2 && hasArrProc);
+
+        if (isDepLeg) {
+          // SID replaces the direct departure leg: only draw a clean join if SID ends before pB!
+          const sidEnd = procs.dep.mainLatLngs[procs.dep.mainLatLngs.length - 1];
+          if (!procs.dep.matchedJoin && sidEnd && L.latLng(sidEnd).distanceTo([pB.info.lat, pB.info.lon]) > 500) {
+            L.polyline([sidEnd, [pB.info.lat, pB.info.lon]], {
+              color: colorMain, weight: interactive ? 3.5 : 2.5, opacity: 0.88, dashArray: '6 5'
+            }).addTo(grp);
+          }
+          continue;
+        }
+        if (isArrLeg) {
+          // STAR / Percée replaces the direct arrival leg to destination: only draw a clean join if entry fix != pA!
+          const firstArr = (procs.star && procs.star.mainLatLngs && procs.star.mainLatLngs.length >= 2) ? procs.star : procs.iap;
+          const arrStart = firstArr && firstArr.mainLatLngs[0];
+          if (firstArr && !firstArr.matchedJoin && arrStart && L.latLng([pA.info.lat, pA.info.lon]).distanceTo(arrStart) > 500) {
+            L.polyline([[pA.info.lat, pA.info.lon], arrStart], {
+              color: colorMain, weight: interactive ? 3.5 : 2.5, opacity: 0.88, dashArray: '6 5'
+            }).addTo(grp);
+          }
+          continue;
+        }
+
+        L.polyline([[pA.info.lat, pA.info.lon], [pB.info.lat, pB.info.lon]], {
+          color: colorMain, weight: interactive ? 4 : 3, opacity: 0.92
+        }).addTo(grp);
+
+        if (showLegLabels) {
+          const seg = navStage.main.segments[pA.idx];
           if (!seg || !seg.valid) continue;
-          const midLat = (mainPts[i].info.lat + mainPts[i + 1].info.lat) / 2;
-          const midLon = (mainPts[i].info.lon + mainPts[i + 1].info.lon) / 2;
+          const midLat = (pA.info.lat + pB.info.lat) / 2;
+          const midLon = (pA.info.lon + pB.info.lon) / 2;
           const lbl = `${String(seg.rmDisp).padStart(3, '0')}° · ${Math.round(seg.distTotal)}Nm · ${Math.round(seg.tc)}'`;
           L.marker([midLat, midLon], {
             interactive: false,
@@ -10125,8 +10162,7 @@ window.FPL_LOGOS = {
     }
 
     // Active IFR Procedures — 3 distinct visual styles: SID (violet), STAR (cyan), Percée IAP (magenta solid)
-    const procs = navStage && navStage.procedures;
-    if (opts.showProcs !== false && procs) {
+    if (procsVisible) {
       const routeCodes = new Set([
         ...mainPts.map(p => String(p.code || '').toUpperCase()),
         ...dgmtPts.map(p => String(p.code || '').toUpperCase())

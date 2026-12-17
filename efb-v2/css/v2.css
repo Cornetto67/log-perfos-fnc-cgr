@@ -1562,7 +1562,106 @@ body.qff-app #map-goto-panel { z-index: 1090 !important; }
   align-items: center;
   justify-content: center;
 }
-.qff-leg-ins-btn:hover { background: #0a84ff; color: #fff; }
+.qff-leg-ins-btn:hover,
+.qff-leg-ins-btn.active { background: #0a84ff; color: #fff; border-style: solid; }
+
+.qff-leg-ins-box {
+  margin-top: 5px;
+  padding: 7px 8px;
+  border-radius: 9px;
+  background: rgba(10, 132, 255, 0.16);
+  border: 1px solid #0a84ff;
+}
+.qff-leg-ins-box .qff-fpl-inp { width: 100%; }
+
+.qff-wpc-grip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  color: #475569;
+  font-size: 13px;
+  letter-spacing: -2px;
+  cursor: grab;
+  flex-shrink: 0;
+  user-select: none;
+}
+.qff-wp-card.is-dragging { opacity: 0.45; }
+.qff-wp-card.is-drop-target {
+  border-color: #30d158 !important;
+  box-shadow: 0 0 0 2px rgba(48, 209, 88, 0.45);
+}
+
+.qff-add-pos-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 5px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #94a3b8;
+}
+.qff-add-pos-bar .qff-seg-btn { padding: 3px 7px; font-size: 10px; }
+
+/* AUTO-ROUTE GENERATOR PANEL (Airways SIA + Online FPD + Autorouter) */
+.qff-auto-panel { display: flex; flex-direction: column; gap: 6px; }
+.qff-auto-form {
+  padding: 9px;
+  border-radius: 10px;
+  background: rgba(19, 28, 43, 0.95);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+.qff-auto-lbl {
+  display: block;
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #7dd3fc;
+  margin-bottom: 2px;
+  text-transform: uppercase;
+}
+.qff-auto-card {
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: #152033;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.qff-auto-card-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.qff-auto-badge {
+  font-size: 9.5px;
+  font-weight: 900;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #cbd5e1;
+}
+.qff-auto-badge.rec { background: rgba(10, 132, 255, 0.28); color: #7dd3fc; border: 1px solid #0a84ff; }
+.qff-auto-badge.online { background: rgba(48, 209, 88, 0.22); color: #86efac; border: 1px solid #30d158; }
+.qff-auto-title { font-size: 12.5px; font-weight: 800; color: #ffffff; }
+.qff-auto-sub { font-size: 10.5px; color: #94a3b8; margin-top: 2px; }
+.qff-auto-pts {
+  margin-top: 5px;
+  padding: 5px 7px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.32);
+  font-size: 11px;
+  color: #e2e8f0;
+  line-height: 1.4;
+  word-break: break-word;
+}
+.qff-auto-paste {
+  margin-top: 8px;
+  padding: 8px 9px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px dashed rgba(255, 255, 255, 0.18);
+}
 
 .qff-sb-empty {
   text-align: center;

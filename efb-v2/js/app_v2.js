@@ -667,6 +667,49 @@
           render();
           if (global.FlightMap && global.FlightMap.mapUi.isOpen) global.FlightMap.refreshFullRoutes(m.nav, db.points, false);
         },
+        onReorderWaypoint: (stKey, fromIdx, toIdx) => {
+          const st = state[stKey];
+          const nonEmpty = st.pts.map(p => ({ ...p })).filter(p => (p.code || '').trim());
+          if (fromIdx < 0 || fromIdx >= nonEmpty.length || toIdx < 0 || toIdx >= nonEmpty.length) return;
+          const [moved] = nonEmpty.splice(fromIdx, 1);
+          nonEmpty.splice(toIdx, 0, moved);
+          for (let i = 0; i < 10; i++) st.pts[i] = nonEmpty[i] || { code: '', freqSup: '', freqInf: '' };
+          autoSyncAltitudesFromNav(true);
+          saveState();
+          const m = computeAll();
+          render();
+          if (global.FlightMap && global.FlightMap.mapUi.isOpen) global.FlightMap.refreshFullRoutes(m.nav, db.points, false);
+          showToast(`↕ ${moved.code} déplacé en position ${toIdx + 1}`);
+        },
+        onApplyProposal: (stKey, prop, altnCode) => {
+          if (!prop || !Array.isArray(prop.logPoints)) return;
+          const st = state[stKey];
+          const pts = prop.logPoints.slice(0, 10);
+          for (let i = 0; i < 10; i++) {
+            st.pts[i] = { code: pts[i] || '', freqSup: '', freqInf: '' };
+          }
+          st.legs.forEach(l => { l.distSupp = 0; l.altPrev = ''; l.altMini = ''; });
+          st.depProc = prop.depProc || '';
+          st.starProc = prop.starProc || '';
+          st.iapProc = prop.iapProc || '';
+          st.arrProc = '';
+          if (prop.regime) {
+            st.regime = prop.regime;
+            if (stKey === 'etape1') state.regime = prop.regime;
+            const ac = db.aircraft.find(a => a.name === state.aircraftType) || db.aircraft[0];
+            st.reserveFinale = global.NavEngine.defaultFinalReserve(ac, st.regime, state.fuelUnit, state.consoCruise, state.density);
+          }
+          if (altnCode) {
+            st.dgmtPts[1].code = altnCode;
+            for (let i = 2; i < 5; i++) st.dgmtPts[i].code = '';
+          }
+          autoSyncAltitudesFromNav(true);
+          saveState();
+          const m = computeAll();
+          render();
+          if (global.FlightMap && global.FlightMap.mapUi.isOpen) global.FlightMap.refreshFullRoutes(m.nav, db.points, true);
+          showToast(`✨ Route chargée (${pts.length} pts${prop.iapName ? ' + ' + prop.iapName : ''})`);
+        },
         onInsertWaypoint: (stKey, insertPos, code) => {
           const c = String(code || '').trim().toUpperCase();
           if (!c) return;

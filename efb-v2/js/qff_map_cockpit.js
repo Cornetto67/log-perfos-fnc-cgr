@@ -36,12 +36,22 @@
   const qffUi = {
     openPopover: null,     // null | 'layers' | 'gnss'
     showFplDrawer: false,  // ForeFlight Left Slide-Out Route Builder (opened via ☰ Burger!)
-    drawerView: 'edit',    // 'edit' (Gros Pavés ForeFlight) | 'navlog' (Tableau FROM->TO ForeFlight)
+    drawerView: 'edit',    // 'edit' (Gros Pavés) | 'navlog' (Tableau) | 'auto' (Générateur Autorouter/SIA)
     selectedWpIdx: null,   // Index of tapped waypoint card (opens contextual Action Sheet)
     wpActionMode: null,    // null | 'replace' | 'insertAfter'
+    insertLegIdx: null,    // Direct-on-leg inline search box between listIdx and listIdx+1!
+    addBeforeArr: true,    // Smart bottom insert: insert before ARR airport by default when >= 2 pts!
     showParamsBar: false,  // Quick Departure Fuel / Vp / Vent panel inside drawer
     showClearBar: false,   // 1-tap Clear FPL confirmation bar (Active stage / All stages)
     editingDgmt: false,    // Quick Alternate airport picker
+    autoDep: '',           // Auto-router inputs & cached results
+    autoArr: '',
+    autoFl: 6000,
+    autoProcs: true,
+    autoVia: '',
+    autoLoadingOnline: false,
+    autoResult: null,      // { dep, arr, regime, cruiseFt, proposals: [...], alternates: [...] }
+    autoSelectedAltn: '',
     trackUp: false,
     showRings: true,
     showWeather: false,
@@ -455,40 +465,64 @@
           const legFuel = unit === 'L' ? `-${Math.round(seg.tr0)}L` : `-${Math.round(seg.tr0)}%`;
           const altTxt = seg.altPrev || '—';
 
+          const isLegInserting = qffUi.insertLegIdx === listIdx;
+          const legInsertHtml = isLegInserting ? `
+            <div class="qff-leg-ins-box" style="position:relative;">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
+                <span style="font-size:10.5px;font-weight:800;color:#7dd3fc;">➕ Insérer entre ${esc(p.code)} et ${esc(activePts[listIdx + 1].pt.code)}</span>
+                <button type="button" class="qff-as-btn" style="padding:2px 6px;font-size:10px;" id="qff-leg-ins-cancel">✕</button>
+              </div>
+              <input type="text" id="qff-leg-ins-inp" class="qff-fpl-inp"
+                placeholder="Code point / balise / ville (ex: CM, OB, ARBON)…" autocomplete="off">
+              <div id="qff-leg-ins-ac" class="qff-wp-ac hidden"></div>
+            </div>` : '';
+
           legHtml = `
             <div class="qff-leg-connector">
               <div class="qff-leg-line"></div>
-              <div class="qff-leg-strip">
-                <div class="qff-leg-cell">
-                  <span class="lbl">CAP Cm</span>
-                  <strong class="mono">${cmStr}</strong>
-                  <span class="sub">Rm ${rmStr}</span>
+              <div style="flex:1;min-width:0;">
+                <div class="qff-leg-strip">
+                  <div class="qff-leg-cell">
+                    <span class="lbl">CAP Cm</span>
+                    <strong class="mono">${cmStr}</strong>
+                    <span class="sub">Rm ${rmStr}</span>
+                  </div>
+                  <div class="qff-leg-cell">
+                    <span class="lbl">DIST</span>
+                    <strong class="mono">${distStr}</strong>
+                    <span class="sub">${suppTag ? `<span style="color:#f472b6;">${suppTag} proc</span>` : `${Math.round(seg.distBase)} direct`}</span>
+                  </div>
+                  <div class="qff-leg-cell">
+                    <span class="lbl">ETE</span>
+                    <strong class="mono">${eteStr}</strong>
+                    <span class="sub">Vs ${vsStr}</span>
+                  </div>
+                  <div class="qff-leg-cell">
+                    <span class="lbl">KÉRO</span>
+                    <strong class="mono" style="color:#38bdf8;">${legFuel}</strong>
+                    <span class="sub">${altTxt !== '—' ? esc(altTxt) : 'Alt —'}</span>
+                  </div>
+                  <button type="button" class="qff-leg-ins-btn ${isLegInserting ? 'active' : ''}" data-sb-ins-leg="${listIdx}" title="Insérer un point directement entre ${esc(p.code)} et ${esc(activePts[listIdx + 1].pt.code)}">${isLegInserting ? '×' : '+'}</button>
                 </div>
-                <div class="qff-leg-cell">
-                  <span class="lbl">DIST</span>
-                  <strong class="mono">${distStr}</strong>
-                  <span class="sub">${suppTag ? `<span style="color:#f472b6;">${suppTag} proc</span>` : `${Math.round(seg.distBase)} direct`}</span>
-                </div>
-                <div class="qff-leg-cell">
-                  <span class="lbl">ETE</span>
-                  <strong class="mono">${eteStr}</strong>
-                  <span class="sub">Vs ${vsStr}</span>
-                </div>
-                <div class="qff-leg-cell">
-                  <span class="lbl">KÉRO</span>
-                  <strong class="mono" style="color:#38bdf8;">${legFuel}</strong>
-                  <span class="sub">${altTxt !== '—' ? esc(altTxt) : 'Alt —'}</span>
-                </div>
-                <button type="button" class="qff-leg-ins-btn" data-sb-ins-after="${listIdx}" title="Insérer un point sur cette branche">+</button>
+                ${legInsertHtml}
               </div>
             </div>`;
         } else {
+          const isLegInserting = qffUi.insertLegIdx === listIdx;
+          const legInsertHtml = isLegInserting ? `
+            <div class="qff-leg-ins-box" style="position:relative;">
+              <input type="text" id="qff-leg-ins-inp" class="qff-fpl-inp" placeholder="Insérer un point ici (ex: CM, OB)…" autocomplete="off">
+              <div id="qff-leg-ins-ac" class="qff-wp-ac hidden"></div>
+            </div>` : '';
           legHtml = `
             <div class="qff-leg-connector">
               <div class="qff-leg-line"></div>
-              <div class="qff-leg-strip" style="justify-content:space-between;padding:5px 10px;">
-                <span style="font-size:11px;color:#fca5a5;">Branche non calculable (point inconnu)</span>
-                <button type="button" class="qff-leg-ins-btn" data-sb-ins-after="${listIdx}" title="Insérer un point">+</button>
+              <div style="flex:1;min-width:0;">
+                <div class="qff-leg-strip" style="justify-content:space-between;padding:5px 10px;">
+                  <span style="font-size:11px;color:#fca5a5;">Branche non calculable (point inconnu)</span>
+                  <button type="button" class="qff-leg-ins-btn ${isLegInserting ? 'active' : ''}" data-sb-ins-leg="${listIdx}" title="Insérer un point ici">${isLegInserting ? '×' : '+'}</button>
+                </div>
+                ${legInsertHtml}
               </div>
             </div>`;
         }
@@ -496,8 +530,9 @@
 
       return `
         ${arrProcRibbons}
-        <div class="qff-wp-card ${roleCls} ${isSel ? 'is-selected' : ''} ${!p.found ? 'is-unknown' : ''}" data-sb-card="${listIdx}">
+        <div class="qff-wp-card ${roleCls} ${isSel ? 'is-selected' : ''} ${!p.found ? 'is-unknown' : ''}" data-sb-card="${listIdx}" draggable="true">
           <div class="qff-wpc-bar"></div>
+          <div class="qff-wpc-grip" title="Glisser pour déplacer ce point">⋮⋮</div>
           <div class="qff-wpc-left">
             <div class="qff-wpc-top">
               <span class="qff-wpc-role">${roleLbl}</span>
@@ -633,7 +668,114 @@
         }).join('')
       : `<tr><td colspan="4" style="text-align:center;color:#94a3b8;padding:18px;">Ajoutez au moins 2 points en mode ✎ Pavés</td></tr>`;
 
-    const bodyContentHtml = qffUi.drawerView === 'navlog'
+    // Auto-Route Generator Sub-View (Airways SIA ENR 3.2 + Online FPD + Autorouter Paste!)
+    const autoDepVal = (qffUi.autoDep || nav.dep || '').toUpperCase();
+    const autoArrVal = (qffUi.autoArr || (nav.arr && nav.arr !== nav.dep ? nav.arr : '') || '').toUpperCase();
+    const autoViewHtml = (() => {
+      const res = qffUi.autoResult;
+      const alts = (res && Array.isArray(res.alternates)) ? res.alternates : [];
+      const props = (res && Array.isArray(res.proposals)) ? res.proposals : [];
+      const propsHtml = props.map((pr, idx) => {
+        const fuelEst = pr.metrics ? formatFuelVal(pr.metrics.tr0, unit) : '—';
+        return `
+          <div class="qff-auto-card">
+            <div class="qff-auto-card-hdr">
+              <span class="qff-auto-badge ${pr.id === 'online_fpd' ? 'online' : (pr.id === 'ifr_airways' ? 'rec' : '')}">${esc(pr.badge || pr.regime)}</span>
+              <span class="mono" style="font-size:11.5px;font-weight:800;color:#38bdf8;">
+                ${pr.metrics ? `${Math.round(pr.metrics.distTotal)} Nm · ${formatHm(pr.metrics.tcMin)} · ${fuelEst}` : ''}
+              </span>
+            </div>
+            <div class="qff-auto-title">${esc(pr.title)}</div>
+            <div class="qff-auto-sub">${esc(pr.subtitle || '')}</div>
+            <div class="qff-auto-pts mono">${pr.logPoints.map(c => esc(c)).join(' › ')}</div>
+            ${(pr.sidName || pr.starName || pr.iapName) ? `
+              <div style="display:flex;gap:4px;flex-wrap:wrap;margin:5px 0;">
+                ${pr.sidName ? `<span class="qff-proc-chip sid" style="font-size:10px;padding:2px 6px;">🛫 ${esc(pr.sidName)}</span>` : ''}
+                ${pr.starName ? `<span class="qff-proc-chip star" style="font-size:10px;padding:2px 6px;">🛬 ${esc(pr.starName)}</span>` : ''}
+                ${pr.iapName ? `<span class="qff-proc-chip iap" style="font-size:10px;padding:2px 6px;">🎯 ${esc(pr.iapName)}</span>` : ''}
+              </div>` : ''}
+            <button type="button" class="qff-fpl-btn primary" style="width:100%;margin-top:6px;padding:7px;" data-auto-apply="${idx}">
+              ✓ Charger cette route sur la carte
+            </button>
+          </div>`;
+      }).join('');
+
+      const altsHtml = alts.length ? `
+        <div class="qff-dgmt-box" style="margin-top:8px;">
+          <div class="qff-dgmt-hdr"><span>🔀 DÉGAGEMENT SUGGÉRÉ (OPTIONNEL)</span></div>
+          <div style="display:flex;gap:4px;flex-wrap:wrap;">
+            <button type="button" class="qff-as-btn ${!qffUi.autoSelectedAltn ? 'active' : ''}" data-auto-altn="">Aucun</button>
+            ${alts.map(a => `
+              <button type="button" class="qff-as-btn ${qffUi.autoSelectedAltn === a.code ? 'active' : ''}" data-auto-altn="${esc(a.code)}" title="${esc(a.desc)}">
+                ${esc(a.code)} (${a.distNm}Nm${a.iapCount ? '·IFR' : ''})
+              </button>`).join('')}
+          </div>
+        </div>` : '';
+
+      return `
+        <div class="qff-auto-panel">
+          <div class="qff-auto-form">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+              <div style="position:relative;">
+                <label class="qff-auto-lbl">Départ (OACI)</label>
+                <input type="text" id="qff-auto-dep" class="qff-fpl-inp mono upper" style="width:100%;" placeholder="ex: LFMC" value="${esc(autoDepVal)}" autocomplete="off">
+                <div id="qff-auto-dep-ac" class="qff-wp-ac hidden"></div>
+              </div>
+              <div style="position:relative;">
+                <label class="qff-auto-lbl">Arrivée (OACI)</label>
+                <input type="text" id="qff-auto-arr" class="qff-fpl-inp mono upper" style="width:100%;" placeholder="ex: LFLY" value="${esc(autoArrVal)}" autocomplete="off">
+                <div id="qff-auto-arr-ac" class="qff-wp-ac hidden"></div>
+              </div>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1.2fr;gap:6px;margin-top:6px;">
+              <div>
+                <label class="qff-auto-lbl">Niveau / Alt</label>
+                <select id="qff-auto-fl" class="qff-fpl-inp" style="width:100%;">
+                  ${[2500, 3500, 4500, 6000, 7000, 8000, 9000, 10000, 12000].map(ft => `
+                    <option value="${ft}" ${Number(qffUi.autoFl) === ft ? 'selected' : ''}>${ft >= 5000 ? 'FL' + String(Math.round(ft / 100)).padStart(3, '0') : ft + ' ft'}</option>
+                  `).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="qff-auto-lbl">Via (optionnel)</label>
+                <input type="text" id="qff-auto-via" class="qff-fpl-inp mono upper" style="width:100%;" placeholder="ex: CM, MTG" value="${esc(qffUi.autoVia)}">
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:7px;">
+              <label style="font-size:11px;color:#cbd5e1;display:flex;align-items:center;gap:5px;cursor:pointer;">
+                <input type="checkbox" id="qff-auto-procs" ${qffUi.autoProcs ? 'checked' : ''}> Auto SID / STAR / Percée
+              </label>
+              <button type="button" class="qff-fpl-btn primary" id="qff-auto-go" style="padding:7px 12px;">✨ Proposer routes</button>
+            </div>
+          </div>
+
+          ${qffUi.autoLoadingOnline ? `<div style="font-size:11px;color:#7dd3fc;padding:4px 2px;">🌐 Recherche d'itinéraires IFR en ligne…</div>` : ''}
+          ${altsHtml}
+          ${propsHtml ? `<div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;">${propsHtml}</div>` : `
+            <div class="qff-sb-empty" style="margin-top:8px;padding:14px 10px;">
+              <strong>Générateur IFR / VFR (Airways SIA + En ligne)</strong>
+              <div style="font-size:11.5px;color:#94a3b8;margin-top:4px;">Saisis Départ &amp; Arrivée puis touche <b>✨ Proposer routes</b> pour obtenir instantanément Airways SIA ENR 3.2, Directe DCT, Radionav + Route IFR en ligne !</div>
+            </div>`}
+
+          <!-- Paste Autorouter / ICAO FPL Bridge -->
+          <div class="qff-auto-paste">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+              <span style="font-size:10px;font-weight:800;color:#94a3b8;">📋 COLLER UNE CHAÎNE AUTOROUTER / ICAO</span>
+              <a href="https://www.autorouter.aero/router" target="_blank" rel="noopener" style="font-size:10.5px;color:#38bdf8;font-weight:800;text-decoration:none;">↗ Autorouter.aero</a>
+            </div>
+            <div style="display:flex;gap:5px;">
+              <input type="text" id="qff-auto-paste-inp" class="qff-fpl-inp mono upper" placeholder="ex: LFMC LUC G7 MTG ARBON LFLY">
+              <button type="button" class="qff-fpl-btn" id="qff-auto-paste-btn">Importer</button>
+            </div>
+          </div>
+        </div>`;
+    })();
+
+    const canSmartBeforeArr = activePts.length >= 2;
+    const arrLabelCode = canSmartBeforeArr ? activePts[activePts.length - 1].pt.code : '';
+    const bodyContentHtml = qffUi.drawerView === 'auto'
+      ? autoViewHtml
+      : (qffUi.drawerView === 'navlog'
       ? `
         <div class="qff-ff-nl-wrap">
           <table class="qff-ff-nl-tbl">
@@ -655,17 +797,25 @@
           <div class="qff-sb-empty">
             <div style="font-size:28px;margin-bottom:6px;">✈</div>
             <strong>Aucune route sur Étape ${lastCtx.stageNum}</strong>
-            <div style="font-size:12px;color:#94a3b8;margin-top:4px;">Ajoutez vos terrains et points ci-dessous ou chargez un trajet 📂</div>
+            <div style="font-size:12px;color:#94a3b8;margin-top:4px;">Ajoutez vos points ci-dessous, chargez un trajet 📂 ou utilisez <b>✨ Auto</b> !</div>
           </div>`}
 
-        <!-- ForeFlight Add Waypoint / Route Box -->
+        <!-- ForeFlight Smart Add Waypoint / Route Box -->
         <div class="qff-sb-addbox" style="position:relative;">
+          ${canSmartBeforeArr ? `
+            <div class="qff-add-pos-bar">
+              <span>Insérer le prochain point :</span>
+              <div class="qff-seg">
+                <button type="button" class="qff-seg-btn ${qffUi.addBeforeArr ? 'active' : ''}" data-sb-addpos="before">Avant ${esc(arrLabelCode)}</button>
+                <button type="button" class="qff-seg-btn ${!qffUi.addBeforeArr ? 'active' : ''}" data-sb-addpos="end">En fin</button>
+              </div>
+            </div>` : ''}
           <input type="text" id="qff-sb-add-inp" class="qff-fpl-inp"
-            placeholder="➕ Ajouter un point ou coller une route (ex: LFMT ESPIG LFLY)…" autocomplete="off">
+            placeholder="${canSmartBeforeArr && qffUi.addBeforeArr ? '➕ Insérer avant ' + esc(arrLabelCode) + ' (ex: CM, OB, ARBON)…' : '➕ Ajouter un point ou coller une route (ex: LFMT ESPIG LFLY)…'}" autocomplete="off">
           <div id="qff-sb-add-ac" class="qff-wp-ac qff-wp-ac-up hidden"></div>
         </div>
 
-        ${dgmtCardHtml}`;
+        ${dgmtCardHtml}`);
 
     sb.innerHTML = `
       <div class="qff-sb-hdr">
@@ -712,13 +862,14 @@
         ${clearBarHtml}
         ${paramsHtml}
 
-        <!-- ForeFlight Edit | NavLog | Profile Mode Switcher -->
+        <!-- ForeFlight Edit | NavLog | Auto-Route | Profile Mode Switcher -->
         <div class="qff-sb-modebar">
-          <div class="qff-seg" style="flex:1;display:grid;grid-template-columns:1fr 1fr;">
-            <button type="button" class="qff-seg-btn ${qffUi.drawerView === 'edit' ? 'active' : ''}" data-sb-view="edit">✎ Pavés Route</button>
+          <div class="qff-seg" style="flex:1;display:grid;grid-template-columns:1fr 0.9fr 0.95fr;">
+            <button type="button" class="qff-seg-btn ${qffUi.drawerView === 'edit' ? 'active' : ''}" data-sb-view="edit">✎ Pavés</button>
             <button type="button" class="qff-seg-btn ${qffUi.drawerView === 'navlog' ? 'active' : ''}" data-sb-view="navlog">📋 NavLog</button>
+            <button type="button" class="qff-seg-btn ${qffUi.drawerView === 'auto' ? 'active' : ''}" data-sb-view="auto">✨ Auto</button>
           </div>
-          <button type="button" class="qff-mb-btn ${qffUi.showProfile ? 'active' : ''}" style="min-height:28px;font-size:11px;padding:3px 9px;" id="qff-sb-prof-btn">⛰ Profil</button>
+          <button type="button" class="qff-mb-btn ${qffUi.showProfile ? 'active' : ''}" style="min-height:28px;font-size:11px;padding:3px 8px;" id="qff-sb-prof-btn" title="Profil vertical SRTM">⛰</button>
         </div>
       </div>
 
@@ -895,15 +1046,71 @@
       };
     });
 
-    // Quick "+" insert button on each leg connector!
-    sb.querySelectorAll('[data-sb-ins-after]').forEach(b => {
+    // Direct-on-Leg "+" insertion button (opens search box RIGHT BETWEEN A and B!)
+    sb.querySelectorAll('[data-sb-ins-leg]').forEach(b => {
       b.onclick = e => {
         e.stopPropagation();
-        qffUi.selectedWpIdx = Number(b.dataset.sbInsAfter);
-        qffUi.wpActionMode = 'insertAfter';
+        const idx = Number(b.dataset.sbInsLeg);
+        qffUi.insertLegIdx = qffUi.insertLegIdx === idx ? null : idx;
+        qffUi.selectedWpIdx = null;
+        qffUi.wpActionMode = null;
         renderFplSidebar();
-        const inp = document.getElementById('qff-sb-inline-inp');
+        const inp = document.getElementById('qff-leg-ins-inp');
         if (inp) inp.focus();
+      };
+    });
+    const legCancel = document.getElementById('qff-leg-ins-cancel');
+    if (legCancel) legCancel.onclick = () => { qffUi.insertLegIdx = null; renderFplSidebar(); };
+    const legInp = document.getElementById('qff-leg-ins-inp');
+    const legAc = document.getElementById('qff-leg-ins-ac');
+    if (legInp && legAc) {
+      wireInlineAutocomplete(legInp, legAc, (val, isMulti) => {
+        const legIdx = qffUi.insertLegIdx;
+        qffUi.insertLegIdx = null;
+        if (isMulti && lastCtx.onApplyRouteString) {
+          lastCtx.onApplyRouteString(stKey, val);
+        } else if (legIdx != null && lastCtx.onInsertWaypoint) {
+          lastCtx.onInsertWaypoint(stKey, legIdx + 1, val);
+        }
+      });
+    }
+
+    // Drag & Drop Waypoint Card Reordering (PC Mouse + Touch Grip)
+    let dragFromIdx = null;
+    sb.querySelectorAll('.qff-wp-card[draggable="true"]').forEach(card => {
+      card.ondragstart = e => {
+        dragFromIdx = Number(card.dataset.sbCard);
+        card.classList.add('is-dragging');
+        try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(dragFromIdx)); } catch (err) {}
+      };
+      card.ondragend = () => {
+        card.classList.remove('is-dragging');
+        sb.querySelectorAll('.qff-wp-card.is-drop-target').forEach(c => c.classList.remove('is-drop-target'));
+      };
+      card.ondragover = e => {
+        e.preventDefault();
+        if (dragFromIdx != null && Number(card.dataset.sbCard) !== dragFromIdx) {
+          card.classList.add('is-drop-target');
+        }
+      };
+      card.ondragleave = () => card.classList.remove('is-drop-target');
+      card.ondrop = e => {
+        e.preventDefault();
+        card.classList.remove('is-drop-target');
+        const toIdx = Number(card.dataset.sbCard);
+        if (dragFromIdx != null && Number.isFinite(toIdx) && dragFromIdx !== toIdx && lastCtx.onReorderWaypoint) {
+          qffUi.selectedWpIdx = null;
+          lastCtx.onReorderWaypoint(stKey, dragFromIdx, toIdx);
+        }
+        dragFromIdx = null;
+      };
+    });
+
+    // Smart Bottom Position Toggle (Avant Arrivée vs En fin)
+    sb.querySelectorAll('[data-sb-addpos]').forEach(b => {
+      b.onclick = () => {
+        qffUi.addBeforeArr = b.dataset.sbAddpos === 'before';
+        renderFplSidebar();
       };
     });
 
@@ -927,7 +1134,7 @@
       });
     }
 
-    // Bottom Add Waypoint / Route String Autocomplete
+    // Bottom Add Waypoint / Route String Autocomplete (respects Avant Arrivée!)
     const addInp = document.getElementById('qff-sb-add-inp');
     const addAc = document.getElementById('qff-sb-add-ac');
     if (addInp && addAc) {
@@ -935,10 +1142,112 @@
         if (isMulti && lastCtx.onApplyRouteString) {
           qffUi.selectedWpIdx = null;
           lastCtx.onApplyRouteString(stKey, val);
+        } else if (canSmartBeforeArr && qffUi.addBeforeArr && lastCtx.onInsertWaypoint) {
+          lastCtx.onInsertWaypoint(stKey, activePts.length - 1, val);
         } else if (lastCtx.onAddWaypoint) {
           lastCtx.onAddWaypoint(stKey, val);
         }
       });
+    }
+
+    // Bind Auto-Route Generator Panel (Airways SIA ENR 3.2 + Online FPD + Autorouter Paste)
+    const aDep = document.getElementById('qff-auto-dep');
+    const aDepAc = document.getElementById('qff-auto-dep-ac');
+    const aArr = document.getElementById('qff-auto-arr');
+    const aArrAc = document.getElementById('qff-auto-arr-ac');
+    if (aDep && aDepAc) {
+      aDep.addEventListener('change', () => { qffUi.autoDep = aDep.value.trim().toUpperCase(); });
+      wireInlineAutocomplete(aDep, aDepAc, c => { qffUi.autoDep = c; aDep.value = c; });
+    }
+    if (aArr && aArrAc) {
+      aArr.addEventListener('change', () => { qffUi.autoArr = aArr.value.trim().toUpperCase(); });
+      wireInlineAutocomplete(aArr, aArrAc, c => { qffUi.autoArr = c; aArr.value = c; });
+    }
+    const aFl = document.getElementById('qff-auto-fl');
+    if (aFl) aFl.onchange = () => { qffUi.autoFl = Number(aFl.value) || 6000; };
+    const aVia = document.getElementById('qff-auto-via');
+    if (aVia) aVia.oninput = () => { qffUi.autoVia = aVia.value.toUpperCase(); };
+    const aPr = document.getElementById('qff-auto-procs');
+    if (aPr) aPr.onchange = () => { qffUi.autoProcs = aPr.checked; };
+
+    const aGo = document.getElementById('qff-auto-go');
+    if (aGo && global.RouteGenerator) {
+      aGo.onclick = async () => {
+        const dep = (aDep ? aDep.value : autoDepVal).trim().toUpperCase();
+        const arr = (aArr ? aArr.value : autoArrVal).trim().toUpperCase();
+        if (!dep || !arr) return;
+        qffUi.autoDep = dep;
+        qffUi.autoArr = arr;
+        const perfCtx = {
+          vp: stState.vp || 110,
+          windDir: stState.windDir || 0,
+          windSpd: stState.windSpd || 0,
+          consoCruise: lastCtx.state.consoCruise || 26
+        };
+        const res = global.RouteGenerator.generateRoutes({
+          dep, arr, regime: nav.regime, cruiseFt: qffUi.autoFl,
+          via: qffUi.autoVia, autoProcs: qffUi.autoProcs
+        }, lastCtx.dbPoints, lastCtx.ptsIndex, perfCtx);
+        if (res && res.error) {
+          alert(res.error);
+          return;
+        }
+        qffUi.autoResult = res;
+        qffUi.autoSelectedAltn = (res.alternates && res.alternates[0]) ? res.alternates[0].code : '';
+        qffUi.autoLoadingOnline = navigator.onLine && typeof global.RouteGenerator.fetchOnlineRoutes === 'function';
+        renderFplSidebar();
+
+        // In parallel when online, enrich with live IFR route from FlightPlanDatabase!
+        if (qffUi.autoLoadingOnline) {
+          try {
+            const onlineProps = await global.RouteGenerator.fetchOnlineRoutes(
+              dep, arr, nav.regime, qffUi.autoFl, lastCtx.dbPoints, lastCtx.ptsIndex, perfCtx
+            );
+            if (onlineProps && onlineProps.length && qffUi.autoResult === res) {
+              res.proposals = onlineProps.concat(res.proposals || []);
+            }
+          } catch (e) { /* offline / unavailable */ }
+          qffUi.autoLoadingOnline = false;
+          if (qffUi.drawerView === 'auto') renderFplSidebar();
+        }
+      };
+    }
+
+    sb.querySelectorAll('[data-auto-altn]').forEach(b => {
+      b.onclick = () => { qffUi.autoSelectedAltn = b.dataset.autoAltn; renderFplSidebar(); };
+    });
+    sb.querySelectorAll('[data-auto-apply]').forEach(b => {
+      b.onclick = () => {
+        const idx = Number(b.dataset.autoApply);
+        const pr = qffUi.autoResult && qffUi.autoResult.proposals && qffUi.autoResult.proposals[idx];
+        if (!pr || !lastCtx.onApplyProposal) return;
+        qffUi.drawerView = 'edit';
+        qffUi.selectedWpIdx = null;
+        lastCtx.onApplyProposal(stKey, pr, qffUi.autoSelectedAltn || '');
+      };
+    });
+
+    const pBtn = document.getElementById('qff-auto-paste-btn');
+    const pInp = document.getElementById('qff-auto-paste-inp');
+    if (pBtn && pInp && global.RouteGenerator) {
+      pBtn.onclick = () => {
+        const raw = pInp.value.trim();
+        if (!raw) return;
+        const perfCtx = {
+          vp: stState.vp || 110,
+          windDir: stState.windDir || 0,
+          windSpd: stState.windSpd || 0,
+          consoCruise: lastCtx.state.consoCruise || 26
+        };
+        const parsed = global.RouteGenerator.parseIcaoOrAutorouterString(
+          raw, autoDepVal, autoArrVal, nav.regime, qffUi.autoFl, lastCtx.dbPoints, lastCtx.ptsIndex, perfCtx
+        );
+        if (parsed && parsed.error) { alert(parsed.error); return; }
+        if (parsed && parsed.proposals && parsed.proposals[0] && lastCtx.onApplyProposal) {
+          qffUi.drawerView = 'edit';
+          lastCtx.onApplyProposal(stKey, parsed.proposals[0], parsed.altn || '');
+        }
+      };
     }
 
     // Alternate Airport Editor

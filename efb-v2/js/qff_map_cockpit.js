@@ -450,11 +450,28 @@
           </div>`;
       }
 
-      // Leg telemetry card connecting activePts[listIdx] -> activePts[listIdx + 1]
-      let legHtml = '';
+      // Integrated leg telemetry footer inside the SAME waypoint card (plus inline insert box below card when + clicked!)
+      let cardLegFooterHtml = '';
+      let legInsertBoxHtml = '';
       if (listIdx < activePts.length - 1) {
         const nextSlot = activePts[listIdx + 1].slotIdx;
+        const nextCode = activePts[listIdx + 1].pt.code;
         const seg = (nextSlot === i + 1) ? allSegs[i] : null;
+        const isLegInserting = qffUi.insertLegIdx === listIdx;
+
+        if (isLegInserting) {
+          legInsertBoxHtml = `
+            <div class="qff-leg-ins-box" style="position:relative;">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
+                <span style="font-size:10.5px;font-weight:800;color:#7dd3fc;">➕ Insérer entre ${esc(p.code)} et ${esc(nextCode)}</span>
+                <button type="button" class="qff-as-btn" style="padding:2px 6px;font-size:10px;" id="qff-leg-ins-cancel">✕</button>
+              </div>
+              <input type="text" id="qff-leg-ins-inp" class="qff-fpl-inp"
+                placeholder="Code point / balise / ville (ex: CM, OB, ARBON)…" autocomplete="off">
+              <div id="qff-leg-ins-ac" class="qff-wp-ac hidden"></div>
+            </div>`;
+        }
+
         if (seg && seg.valid) {
           const cmStr = `${String(seg.cmDisp).padStart(3, '0')}°`;
           const rmStr = `${String(seg.rmDisp).padStart(3, '0')}°`;
@@ -465,65 +482,35 @@
           const legFuel = unit === 'L' ? `-${Math.round(seg.tr0)}L` : `-${Math.round(seg.tr0)}%`;
           const altTxt = seg.altPrev || '—';
 
-          const isLegInserting = qffUi.insertLegIdx === listIdx;
-          const legInsertHtml = isLegInserting ? `
-            <div class="qff-leg-ins-box" style="position:relative;">
-              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
-                <span style="font-size:10.5px;font-weight:800;color:#7dd3fc;">➕ Insérer entre ${esc(p.code)} et ${esc(activePts[listIdx + 1].pt.code)}</span>
-                <button type="button" class="qff-as-btn" style="padding:2px 6px;font-size:10px;" id="qff-leg-ins-cancel">✕</button>
+          cardLegFooterHtml = `
+            <div class="qff-wpc-leg">
+              <div class="qff-leg-cell">
+                <span class="lbl">CAP Cm</span>
+                <strong class="mono">${cmStr}</strong>
+                <span class="sub">Rm ${rmStr}</span>
               </div>
-              <input type="text" id="qff-leg-ins-inp" class="qff-fpl-inp"
-                placeholder="Code point / balise / ville (ex: CM, OB, ARBON)…" autocomplete="off">
-              <div id="qff-leg-ins-ac" class="qff-wp-ac hidden"></div>
-            </div>` : '';
-
-          legHtml = `
-            <div class="qff-leg-connector">
-              <div class="qff-leg-line"></div>
-              <div style="flex:1;min-width:0;">
-                <div class="qff-leg-strip">
-                  <div class="qff-leg-cell">
-                    <span class="lbl">CAP Cm</span>
-                    <strong class="mono">${cmStr}</strong>
-                    <span class="sub">Rm ${rmStr}</span>
-                  </div>
-                  <div class="qff-leg-cell">
-                    <span class="lbl">DIST</span>
-                    <strong class="mono">${distStr}</strong>
-                    <span class="sub">${suppTag ? `<span style="color:#f472b6;">${suppTag} proc</span>` : `${Math.round(seg.distBase)} direct`}</span>
-                  </div>
-                  <div class="qff-leg-cell">
-                    <span class="lbl">ETE</span>
-                    <strong class="mono">${eteStr}</strong>
-                    <span class="sub">Vs ${vsStr}</span>
-                  </div>
-                  <div class="qff-leg-cell">
-                    <span class="lbl">KÉRO</span>
-                    <strong class="mono" style="color:#38bdf8;">${legFuel}</strong>
-                    <span class="sub">${altTxt !== '—' ? esc(altTxt) : 'Alt —'}</span>
-                  </div>
-                  <button type="button" class="qff-leg-ins-btn ${isLegInserting ? 'active' : ''}" data-sb-ins-leg="${listIdx}" title="Insérer un point directement entre ${esc(p.code)} et ${esc(activePts[listIdx + 1].pt.code)}">${isLegInserting ? '×' : '+'}</button>
-                </div>
-                ${legInsertHtml}
+              <div class="qff-leg-cell">
+                <span class="lbl">DIST</span>
+                <strong class="mono">${distStr}</strong>
+                <span class="sub">${suppTag ? `<span style="color:#f472b6;">${suppTag} proc</span>` : `${Math.round(seg.distBase)} direct`}</span>
               </div>
+              <div class="qff-leg-cell">
+                <span class="lbl">ETE</span>
+                <strong class="mono">${eteStr}</strong>
+                <span class="sub">Vs ${vsStr}</span>
+              </div>
+              <div class="qff-leg-cell">
+                <span class="lbl">KÉRO</span>
+                <strong class="mono" style="color:#38bdf8;">${legFuel}</strong>
+                <span class="sub">${altTxt !== '—' ? esc(altTxt) : 'Alt —'}</span>
+              </div>
+              <button type="button" class="qff-leg-ins-btn ${isLegInserting ? 'active' : ''}" data-sb-ins-leg="${listIdx}" title="Insérer un point directement entre ${esc(p.code)} et ${esc(nextCode)}">${isLegInserting ? '×' : '+'}</button>
             </div>`;
         } else {
-          const isLegInserting = qffUi.insertLegIdx === listIdx;
-          const legInsertHtml = isLegInserting ? `
-            <div class="qff-leg-ins-box" style="position:relative;">
-              <input type="text" id="qff-leg-ins-inp" class="qff-fpl-inp" placeholder="Insérer un point ici (ex: CM, OB)…" autocomplete="off">
-              <div id="qff-leg-ins-ac" class="qff-wp-ac hidden"></div>
-            </div>` : '';
-          legHtml = `
-            <div class="qff-leg-connector">
-              <div class="qff-leg-line"></div>
-              <div style="flex:1;min-width:0;">
-                <div class="qff-leg-strip" style="justify-content:space-between;padding:5px 10px;">
-                  <span style="font-size:11px;color:#fca5a5;">Branche non calculable (point inconnu)</span>
-                  <button type="button" class="qff-leg-ins-btn ${isLegInserting ? 'active' : ''}" data-sb-ins-leg="${listIdx}" title="Insérer un point ici">${isLegInserting ? '×' : '+'}</button>
-                </div>
-                ${legInsertHtml}
-              </div>
+          cardLegFooterHtml = `
+            <div class="qff-wpc-leg" style="justify-content:space-between;padding:5px 9px;">
+              <span style="font-size:11px;color:#fca5a5;">Branche vers ${esc(nextCode)} non calculable</span>
+              <button type="button" class="qff-leg-ins-btn ${isLegInserting ? 'active' : ''}" data-sb-ins-leg="${listIdx}" title="Insérer un point ici">${isLegInserting ? '×' : '+'}</button>
             </div>`;
         }
       }
@@ -532,24 +519,29 @@
         ${arrProcRibbons}
         <div class="qff-wp-card ${roleCls} ${isSel ? 'is-selected' : ''} ${!p.found ? 'is-unknown' : ''}" data-sb-card="${listIdx}" draggable="true">
           <div class="qff-wpc-bar"></div>
-          <div class="qff-wpc-grip" title="Glisser pour déplacer ce point">⋮⋮</div>
-          <div class="qff-wpc-left">
-            <div class="qff-wpc-top">
-              <span class="qff-wpc-role">${roleLbl}</span>
-              ${metarBadge}
+          <div class="qff-wpc-main">
+            <div class="qff-wpc-head">
+              <div class="qff-wpc-grip" title="Glisser pour déplacer ce point">⋮⋮</div>
+              <div class="qff-wpc-left">
+                <div class="qff-wpc-top">
+                  <span class="qff-wpc-role">${roleLbl}</span>
+                  ${metarBadge}
+                </div>
+                <div class="qff-wpc-code mono">${esc(p.code)}</div>
+                <div class="qff-wpc-desc">${esc(descTxt)}</div>
+              </div>
+              <div class="qff-wpc-right">
+                <div class="qff-wpc-fuel ${fuelOk ? 'ok' : 'bad'} mono">${formatFuelVal(tr0Prev, unit)}</div>
+                <div class="qff-wpc-mini mono">Mini ${formatFuelVal(tr0Min, unit)}</div>
+                <div class="qff-wpc-chev">${isSel ? '▴' : '▾'}</div>
+              </div>
             </div>
-            <div class="qff-wpc-code mono">${esc(p.code)}</div>
-            <div class="qff-wpc-desc">${esc(descTxt)}</div>
-          </div>
-          <div class="qff-wpc-right">
-            <div class="qff-wpc-fuel ${fuelOk ? 'ok' : 'bad'} mono">${formatFuelVal(tr0Prev, unit)}</div>
-            <div class="qff-wpc-mini mono">Mini ${formatFuelVal(tr0Min, unit)}</div>
-            <div class="qff-wpc-chev">${isSel ? '▴' : '▾'}</div>
+            ${cardLegFooterHtml}
           </div>
         </div>
+        ${legInsertBoxHtml}
         ${depProcRibbon}
         ${sheetHtml}
-        ${legHtml}
       `;
     }).join('');
 

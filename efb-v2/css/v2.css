@@ -1303,20 +1303,39 @@ body.qff-app #map-goto-panel { z-index: 1090 !important; }
   display: block;
 }
 
-/* BIG FOREFLIGHT TACTILE WAYPOINT CARD */
+/* BIG UNIFIED FOREFLIGHT TACTILE WAYPOINT + LEG CARD */
 .qff-wp-card {
   display: flex;
   flex-shrink: 0;
   align-items: stretch;
-  gap: 10px;
-  min-height: 68px;
-  padding: 9px 11px 9px 0;
+  gap: 0;
+  margin-bottom: 8px;
   border-radius: 11px;
   background: #152033;
   border: 1px solid rgba(255, 255, 255, 0.14);
   cursor: pointer;
   overflow: hidden;
   transition: border-color 0.15s, background 0.15s;
+}
+.qff-wpc-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.qff-wpc-head {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  padding: 9px 11px 8px 6px;
+}
+.qff-wpc-leg {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 8px;
+  background: rgba(8, 13, 22, 0.55);
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
 }
 .qff-wp-card:active { transform: scale(0.99); }
 .qff-wp-card.is-selected {

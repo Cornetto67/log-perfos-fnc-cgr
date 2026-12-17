@@ -39,7 +39,8 @@
     drawerView: 'edit',    // 'edit' (Gros Pavés ForeFlight) | 'navlog' (Tableau FROM->TO ForeFlight)
     selectedWpIdx: null,   // Index of tapped waypoint card (opens contextual Action Sheet)
     wpActionMode: null,    // null | 'replace' | 'insertAfter'
-    showParamsBar: false,  // Quick Vp / Vent / Kéro départ panel inside drawer
+    showParamsBar: false,  // Quick Departure Fuel / Vp / Vent panel inside drawer
+    showClearBar: false,   // 1-tap Clear FPL confirmation bar (Active stage / All stages)
     editingDgmt: false,    // Quick Alternate airport picker
     trackUp: false,
     showRings: true,
@@ -514,24 +515,59 @@
       `;
     }).join('');
 
-    // Quick flight params drawer (Vp, Vent, Kéro départ)
+    // Quick Departure Fuel + Wind / Vp tactile panel (Stage 1 = totalEmbarque, Stage 2 = complementAvit!)
+    const isStage2 = lastCtx.stageNum === 2;
+    const fuelField = isStage2 ? 'complementAvit' : 'totalEmbarque';
+    const curFuelVal = isStage2
+      ? (stState.complementAvit != null ? Number(stState.complementAvit) : 0)
+      : (stState.totalEmbarque != null ? Number(stState.totalEmbarque) : Math.round(nav.fuel.maxCapInUnit));
+    const fuelStepBig = unit === 'L' ? 50 : 10;
+    const fuelStepSm = unit === 'L' ? 10 : 5;
+    const maxFuelVal = Math.round(nav.fuel.maxCapInUnit || (unit === 'L' ? 730 : 100));
+    const minFuelVal = Math.ceil(nav.fuel.f6_totalMiniEtape || 0);
+
     const paramsHtml = qffUi.showParamsBar ? `
       <div class="qff-sb-params">
-        <div class="qff-sbp-field">
-          <label>Vp (kt)</label>
-          <input type="number" class="qff-fpl-inp mono" data-sb-param="vp" value="${stState.vp || 110}" min="60" max="160" step="5">
+        <div class="qff-sbp-fuel-row">
+          <span style="font-size:10.5px;font-weight:800;color:#7dd3fc;">
+            ⛽ ${isStage2 ? `COMPL. AVIT. ÉT. 2 (Total dép. ${formatFuelVal(depFuel, unit)})` : `KÉRO DÉPART ÉT. 1 (Mini ${formatFuelVal(minFuelVal, unit)})`}
+          </span>
+          <div style="display:flex;gap:4px;">
+            ${!isStage2 ? `<button type="button" class="qff-sbp-step accent" data-sb-fuel-set="${minFuelVal}" title="Régler au kéro mini étape">MINI</button>` : ''}
+            <button type="button" class="qff-sbp-step accent" data-sb-fuel-set="${isStage2 ? 0 : maxFuelVal}" title="${isStage2 ? 'Sans complément' : 'Plein complet'}">${isStage2 ? '0' : 'MAX'}</button>
+          </div>
         </div>
-        <div class="qff-sbp-field">
-          <label>Vent (°)</label>
-          <input type="number" class="qff-fpl-inp mono" data-sb-param="windDir" value="${stState.windDir || 0}" min="0" max="360" step="10">
+        <div class="qff-sbp-fuel-btns">
+          <button type="button" class="qff-sbp-step" data-sb-fuel-delta="-${fuelStepBig}">−${fuelStepBig}</button>
+          <button type="button" class="qff-sbp-step" data-sb-fuel-delta="-${fuelStepSm}">−${fuelStepSm}</button>
+          <input type="number" id="qff-sb-fuel-inp" class="qff-fpl-inp mono" style="text-align:center;min-height:32px;width:72px;flex:1;"
+            value="${Math.round(curFuelVal)}" min="0" max="${maxFuelVal}" step="1">
+          <button type="button" class="qff-sbp-step" data-sb-fuel-delta="${fuelStepSm}">+${fuelStepSm}</button>
+          <button type="button" class="qff-sbp-step" data-sb-fuel-delta="${fuelStepBig}">+${fuelStepBig}</button>
         </div>
-        <div class="qff-sbp-field">
-          <label>Vent (kt)</label>
-          <input type="number" class="qff-fpl-inp mono" data-sb-param="windSpd" value="${stState.windSpd || 0}" min="0" max="80" step="5">
+        <div class="qff-sbp-grid">
+          <div class="qff-sbp-field">
+            <label>Vp (kt)</label>
+            <input type="number" class="qff-fpl-inp mono" data-sb-param="vp" value="${stState.vp || 110}" min="60" max="160" step="5">
+          </div>
+          <div class="qff-sbp-field">
+            <label>Vent (°)</label>
+            <input type="number" class="qff-fpl-inp mono" data-sb-param="windDir" value="${stState.windDir || 0}" min="0" max="360" step="10">
+          </div>
+          <div class="qff-sbp-field">
+            <label>Vent (kt)</label>
+            <input type="number" class="qff-fpl-inp mono" data-sb-param="windSpd" value="${stState.windSpd || 0}" min="0" max="80" step="5">
+          </div>
         </div>
-        <div class="qff-sbp-field">
-          <label>Kéro (${esc(unit)})</label>
-          <input type="number" class="qff-fpl-inp mono" data-sb-param="totalEmbarque" value="${stState.totalEmbarque != null ? stState.totalEmbarque : Math.round(nav.fuel.maxCapInUnit)}" min="0" max="800" step="5">
+      </div>` : '';
+
+    const clearBarHtml = qffUi.showClearBar ? `
+      <div class="qff-sb-clearbar">
+        <span style="font-weight:800;">🗑 Effacer le plan de vol ?</span>
+        <div style="display:flex;gap:4px;flex-wrap:wrap;">
+          <button type="button" class="qff-fpl-btn danger" data-sb-clear-scope="stage">Ét. ${lastCtx.stageNum} seule</button>
+          <button type="button" class="qff-fpl-btn" style="background:#ef4444;border-color:#ef4444;color:#fff;" data-sb-clear-scope="all">Tout (Ét.1 + Ét.2)</button>
+          <button type="button" class="qff-fpl-btn" data-sb-clear-scope="cancel">Annuler</button>
         </div>
       </div>` : '';
 
@@ -660,15 +696,16 @@
             <span>ETE</span>
             <strong class="mono">${formatHm(totalTc)}</strong>
           </div>
-          <button type="button" class="qff-sb-kpi is-btn ${qffUi.showParamsBar ? 'active' : ''}" id="qff-sb-toggle-params" title="Régler Vp, Vent et Carburant départ">
-            <span>VENT / KÉRO ⚙</span>
-            <strong class="mono">${stState.vp || 110}kt · ${formatFuelVal(depFuel, unit)}</strong>
+          <button type="button" class="qff-sb-kpi is-btn ${qffUi.showParamsBar ? 'active' : ''}" id="qff-sb-toggle-params" title="Toucher pour régler Kéro départ, Vp et Vent">
+            <span>⛽ KÉRO DÉP ✎</span>
+            <strong class="mono" style="color:#38bdf8;">${formatFuelVal(depFuel, unit)} · ${stState.vp || 110}kt</strong>
           </button>
           <div class="qff-sb-kpi">
             <span>TR0 ARR</span>
             <strong class="mono" style="color:${arrOk ? '#30d158' : '#ff453a'};">${formatFuelVal(arrPrevu, unit)}</strong>
           </div>
         </div>
+        ${clearBarHtml}
         ${paramsHtml}
 
         <!-- ForeFlight Edit | NavLog | Profile Mode Switcher -->
@@ -710,7 +747,7 @@
     });
 
     const bParams = document.getElementById('qff-sb-toggle-params');
-    if (bParams) bParams.onclick = () => { qffUi.showParamsBar = !qffUi.showParamsBar; renderFplSidebar(); };
+    if (bParams) bParams.onclick = () => { qffUi.showParamsBar = !qffUi.showParamsBar; qffUi.showClearBar = false; renderFplSidebar(); };
 
     sb.querySelectorAll('[data-sb-stage]').forEach(b => {
       b.onclick = () => {
@@ -728,10 +765,44 @@
         if (cmd === 'routes' && lastCtx.onOpenRoutes) lastCtx.onOpenRoutes(stKey);
         else if (cmd === 'save' && lastCtx.onSaveRoute) lastCtx.onSaveRoute(stKey);
         else if (cmd === 'reverse' && lastCtx.onReverseRoute) { qffUi.selectedWpIdx = null; lastCtx.onReverseRoute(stKey); }
-        else if (cmd === 'clear' && lastCtx.onClearRoute) { qffUi.selectedWpIdx = null; lastCtx.onClearRoute(stKey); }
+        else if (cmd === 'clear') { qffUi.showClearBar = !qffUi.showClearBar; qffUi.showParamsBar = false; renderFplSidebar(); }
         else if (cmd === 'pull-prepa' && lastCtx.onPullPrepa) lastCtx.onPullPrepa();
       };
     });
+    sb.querySelectorAll('[data-sb-clear-scope]').forEach(b => {
+      b.onclick = () => {
+        const scope = b.dataset.sbClearScope;
+        qffUi.showClearBar = false;
+        qffUi.selectedWpIdx = null;
+        qffUi.wpActionMode = null;
+        if (scope === 'cancel') { renderFplSidebar(); return; }
+        if (lastCtx.onClearRoute) lastCtx.onClearRoute(scope === 'all' ? 'all' : stKey);
+      };
+    });
+    sb.querySelectorAll('[data-sb-fuel-delta]').forEach(b => {
+      b.onclick = () => {
+        const d = Number(b.dataset.sbFuelDelta) || 0;
+        const next = Math.max(0, Math.min(maxFuelVal, Math.round(curFuelVal + d)));
+        if (lastCtx.onSetFlightParam) lastCtx.onSetFlightParam(stKey, fuelField, next);
+      };
+    });
+    sb.querySelectorAll('[data-sb-fuel-set]').forEach(b => {
+      b.onclick = () => {
+        const next = Math.max(0, Math.min(maxFuelVal, Number(b.dataset.sbFuelSet) || 0));
+        if (lastCtx.onSetFlightParam) lastCtx.onSetFlightParam(stKey, fuelField, next);
+      };
+    });
+    const fuelInp = document.getElementById('qff-sb-fuel-inp');
+    if (fuelInp) {
+      const applyFuel = () => {
+        const v = Number(fuelInp.value);
+        if (Number.isFinite(v) && lastCtx.onSetFlightParam) {
+          lastCtx.onSetFlightParam(stKey, fuelField, Math.max(0, Math.min(maxFuelVal, v)));
+        }
+      };
+      fuelInp.onchange = applyFuel;
+      fuelInp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); applyFuel(); } };
+    }
     sb.querySelectorAll('[data-sb-param]').forEach(inp => {
       inp.onchange = () => {
         if (lastCtx.onSetFlightParam) lastCtx.onSetFlightParam(stKey, inp.dataset.sbParam, Number(inp.value));

@@ -749,17 +749,22 @@
           if (global.FlightMap && global.FlightMap.mapUi.isOpen) global.FlightMap.refreshFullRoutes(m.nav, db.points, true);
           showToast('⇄ Route inversée');
         },
-        onClearRoute: stKey => {
-          if (!confirm('Vider tous les points et procédures de cette étape dans QuasiForeFlight ?')) return;
-          const st = state[stKey];
-          st.pts.forEach(p => { p.code = ''; p.freqSup = ''; p.freqInf = ''; });
-          st.legs.forEach(l => { l.distSupp = 0; l.altPrev = ''; l.altMini = ''; });
-          st.depProc = ''; st.starProc = ''; st.iapProc = ''; st.arrProc = '';
+        onClearRoute: target => {
+          const keys = target === 'all' ? ['etape1', 'etape2'] : [target];
+          keys.forEach(k => {
+            const st = state[k];
+            st.pts.forEach(p => { p.code = ''; p.freqSup = ''; p.freqInf = ''; });
+            st.legs.forEach(l => { l.distSupp = 0; l.altPrev = ''; l.altMini = ''; });
+            st.dgmtPts.forEach(p => { p.code = ''; p.freqSup = ''; p.freqInf = ''; });
+            st.dgmtLegs.forEach(l => { l.distSupp = 0; l.altPrev = ''; l.altMini = ''; });
+            st.depProc = ''; st.starProc = ''; st.iapProc = ''; st.arrProc = '';
+          });
+          autoSyncAltitudesFromNav(true);
           saveState();
           const m = computeAll();
           render();
           if (global.FlightMap && global.FlightMap.mapUi.isOpen) global.FlightMap.refreshFullRoutes(m.nav, db.points, false);
-          showToast('Route vidée');
+          showToast(target === 'all' ? '🗑 Tout le plan de vol (Ét.1 + Ét.2) effacé' : `🗑 ${target === 'etape1' ? 'Étape 1' : 'Étape 2'} effacée`);
         },
         onOpenProc: (stKey, role) => {
           ui.modal = { type: 'proc', stageKey: stKey, role };

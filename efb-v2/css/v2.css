@@ -1130,7 +1130,7 @@ body.qff-app .modal-hdr {
   bottom: 46px;
   width: 356px;
   max-width: calc(100vw - 14px);
-  z-index: 860;
+  z-index: 1050;
   display: flex;
   flex-direction: column;
   background: rgba(11, 17, 27, 0.96);
@@ -1142,8 +1142,11 @@ body.qff-app .modal-hdr {
   transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
   pointer-events: none;
 }
-body.qff-app .qff-map-bar { z-index: 880 !important; }
-body.qff-app .qff-popover { z-index: 870 !important; }
+body.qff-app .qff-inst-strip { z-index: 1040 !important; }
+body.qff-app .qff-pom-pill { z-index: 1045 !important; }
+body.qff-app .qff-popover { z-index: 1060 !important; }
+body.qff-app .qff-map-bar { z-index: 1080 !important; }
+body.qff-app #map-goto-panel { z-index: 1090 !important; }
 .qff-sb-hdr .qff-seg-btn { padding: 4px 7px; font-size: 10.5px; }
 .qff-fpl-sidebar.is-open {
   transform: translateX(0);

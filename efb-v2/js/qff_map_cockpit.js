@@ -582,7 +582,8 @@
           ${nav.dgmtCode
             ? `<div style="display:flex;gap:4px;">
                 <button type="button" class="qff-as-btn" style="padding:3px 7px;font-size:10.5px;" data-sb-plates="${esc(nav.dgmtCode)}">📑 Cartes</button>
-                <button type="button" class="qff-as-btn" style="padding:3px 7px;font-size:10.5px;" id="qff-sb-dgmt-edit">✎</button>
+                <button type="button" class="qff-as-btn" style="padding:3px 7px;font-size:10.5px;" id="qff-sb-dgmt-edit" title="Modifier le dégagement">✎</button>
+                <button type="button" class="qff-as-btn danger" style="padding:3px 7px;font-size:10.5px;" id="qff-sb-dgmt-clear" title="Supprimer le dégagement">✕</button>
               </div>`
             : `<button type="button" class="qff-as-btn" style="padding:3px 8px;font-size:10.5px;" id="qff-sb-dgmt-edit">+ Définir</button>`}
         </div>
@@ -945,6 +946,13 @@
         renderFplSidebar();
         const di = document.getElementById('qff-sb-dgmt-inp');
         if (di) di.focus();
+      };
+    }
+    const dgClr = document.getElementById('qff-sb-dgmt-clear');
+    if (dgClr) {
+      dgClr.onclick = () => {
+        qffUi.editingDgmt = false;
+        if (lastCtx.onSetDgmt) lastCtx.onSetDgmt(stKey, '');
       };
     }
     const dgInp = document.getElementById('qff-sb-dgmt-inp');

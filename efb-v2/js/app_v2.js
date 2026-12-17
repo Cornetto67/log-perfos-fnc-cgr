@@ -721,14 +721,19 @@
         onSetDgmt: (stKey, code) => {
           const c = String(code || '').trim().toUpperCase();
           const st = state[stKey];
-          st.dgmtPts[1].code = c;
-          for (let i = 2; i < 5; i++) st.dgmtPts[i].code = '';
+          if (!c) {
+            st.dgmtPts.forEach(p => { p.code = ''; p.freqSup = ''; p.freqInf = ''; });
+            st.dgmtLegs.forEach(l => { l.distSupp = 0; l.altPrev = ''; l.altMini = ''; });
+          } else {
+            st.dgmtPts[1].code = c;
+            for (let i = 2; i < 5; i++) st.dgmtPts[i].code = '';
+          }
           autoSyncAltitudesFromNav(true);
           saveState();
           const m = computeAll();
           render();
           if (global.FlightMap && global.FlightMap.mapUi.isOpen) global.FlightMap.refreshFullRoutes(m.nav, db.points, false);
-          showToast(c ? `🔀 Dégagement défini : ${c}` : 'Dégagement retiré');
+          showToast(c ? `🔀 Dégagement défini : ${c}` : '🔀 Dégagement supprimé');
         },
         onOpenAirportPlates: icao => {
           if (global.EfbPlatesFF && global.EfbPlatesFF.openAirportPlates) {

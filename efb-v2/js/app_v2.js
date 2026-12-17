@@ -667,6 +667,76 @@
           render();
           if (global.FlightMap && global.FlightMap.mapUi.isOpen) global.FlightMap.refreshFullRoutes(m.nav, db.points, false);
         },
+        onInsertWaypoint: (stKey, insertPos, code) => {
+          const c = String(code || '').trim().toUpperCase();
+          if (!c) return;
+          const st = state[stKey];
+          const nonEmpty = st.pts.map(p => ({ ...p })).filter(p => (p.code || '').trim());
+          if (nonEmpty.length >= 10) { showToast('Étape complète (10 points max)'); return; }
+          const pos = Math.max(0, Math.min(nonEmpty.length, insertPos));
+          nonEmpty.splice(pos, 0, { code: c, freqSup: '', freqInf: '' });
+          for (let i = 0; i < 10; i++) {
+            st.pts[i] = nonEmpty[i] || { code: '', freqSup: '', freqInf: '' };
+          }
+          autoSyncAltitudesFromNav(true);
+          saveState();
+          const m = computeAll();
+          render();
+          if (global.FlightMap && global.FlightMap.mapUi.isOpen) global.FlightMap.refreshFullRoutes(m.nav, db.points, false);
+          showToast(`➕ ${c} inséré dans la route`);
+        },
+        onReplaceWaypoint: (stKey, nonEmptyIdx, code) => {
+          const c = String(code || '').trim().toUpperCase();
+          if (!c) return;
+          const st = state[stKey];
+          const nonEmpty = st.pts.map((p, idx) => ({ p, idx })).filter(x => (x.p.code || '').trim());
+          const target = nonEmpty[nonEmptyIdx];
+          if (!target) return;
+          const oldCode = (target.p.code || '').toUpperCase();
+          st.pts[target.idx].code = c;
+          if (nonEmptyIdx === 0 && c !== oldCode) st.depProc = '';
+          if (nonEmptyIdx === nonEmpty.length - 1 && c !== oldCode) { st.starProc = ''; st.iapProc = ''; st.arrProc = ''; }
+          autoSyncAltitudesFromNav(true);
+          saveState();
+          const m = computeAll();
+          render();
+          if (global.FlightMap && global.FlightMap.mapUi.isOpen) global.FlightMap.refreshFullRoutes(m.nav, db.points, false);
+          showToast(`✎ ${oldCode} remplacé par ${c}`);
+        },
+        onSetRegime: (stKey, newReg) => {
+          state[stKey].regime = newReg;
+          if (stKey === 'etape1') state.regime = newReg;
+          const ac = db.aircraft.find(a => a.name === state.aircraftType) || db.aircraft[0];
+          state[stKey].reserveFinale = global.NavEngine.defaultFinalReserve(ac, newReg, state.fuelUnit, state.consoCruise, state.density);
+          saveState();
+          render();
+          showToast(`Régime ${stKey === 'etape1' ? 'Étape 1' : 'Étape 2'} : ${newReg}`);
+        },
+        onSetFlightParam: (stKey, field, val) => {
+          if (!Number.isFinite(val)) return;
+          state[stKey][field] = val;
+          saveState();
+          render();
+        },
+        onSetDgmt: (stKey, code) => {
+          const c = String(code || '').trim().toUpperCase();
+          const st = state[stKey];
+          st.dgmtPts[1].code = c;
+          for (let i = 2; i < 5; i++) st.dgmtPts[i].code = '';
+          autoSyncAltitudesFromNav(true);
+          saveState();
+          const m = computeAll();
+          render();
+          if (global.FlightMap && global.FlightMap.mapUi.isOpen) global.FlightMap.refreshFullRoutes(m.nav, db.points, false);
+          showToast(c ? `🔀 Dégagement défini : ${c}` : 'Dégagement retiré');
+        },
+        onOpenAirportPlates: icao => {
+          if (global.EfbPlatesFF && global.EfbPlatesFF.openAirportPlates) {
+            global.EfbPlatesFF.openAirportPlates(icao);
+          }
+          ui.qffTab = 'plates';
+          render();
+        },
         onReverseRoute: stKey => {
           const st = state[stKey];
           const codes = st.pts.map(p => (p.code || '').trim()).filter(Boolean).reverse();

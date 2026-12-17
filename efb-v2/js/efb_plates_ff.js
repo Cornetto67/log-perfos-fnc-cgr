@@ -646,6 +646,15 @@
     }
   }
 
+  function openAirportPlates(icao) {
+    const c = String(icao || '').trim().toUpperCase();
+    if (!c) return;
+    ui.selectedIcao = c;
+    ui.search = '';
+    ui.cat = 'all';
+    ui.mode = 'browser';
+  }
+
   global.EfbPlatesFF = {
     ui,
     getCatalog,
@@ -655,6 +664,7 @@
     loadPlatePdfBuffer,
     downloadPlatesBatch,
     cancelDownload,
+    openAirportPlates,
     renderView,
     bindView
   };

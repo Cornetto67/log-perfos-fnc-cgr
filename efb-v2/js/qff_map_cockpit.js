@@ -34,10 +34,13 @@
   }
 
   const qffUi = {
-    openPopover: null,  // null | 'layers' | 'gnss'
-    showFplBar: true,
-    fplEditOpen: false, // ForeFlight expandable Route & Procedure Builder!
-    selectedWpIdx: null,
+    openPopover: null,     // null | 'layers' | 'gnss'
+    showFplDrawer: false,  // ForeFlight Left Slide-Out Route Builder (opened via ☰ Burger!)
+    drawerView: 'edit',    // 'edit' (Gros Pavés ForeFlight) | 'navlog' (Tableau FROM->TO ForeFlight)
+    selectedWpIdx: null,   // Index of tapped waypoint card (opens contextual Action Sheet)
+    wpActionMode: null,    // null | 'replace' | 'insertAfter'
+    showParamsBar: false,  // Quick Vp / Vent / Kéro départ panel inside drawer
+    editingDgmt: false,    // Quick Alternate airport picker
     trackUp: false,
     showRings: true,
     showWeather: false,
@@ -220,275 +223,667 @@
     });
   }
 
-  function renderFplBubbleDrawer() {
-    const bar = document.getElementById('qff-fpl-drawer');
-    if (!bar || !lastCtx) return;
-    if (!qffUi.showFplBar || qffUi.openPopover) {
-      bar.classList.add('hidden');
-      return;
-    }
-    bar.classList.remove('hidden');
+  function formatHm(minVal) {
+    const m = Math.max(0, Math.round(minVal || 0));
+    const h = Math.floor(m / 60);
+    const r = m % 60;
+    return h > 0 ? `${h}h${String(r).padStart(2, '0')}` : `${r}'`;
+  }
+
+  function formatFuelVal(val, unit) {
+    if (val == null || !Number.isFinite(val)) return '—';
+    return unit === 'L' ? `${Math.round(val)} L` : `${Math.round(val)}%`;
+  }
+
+  function wireInlineAutocomplete(inpEl, acEl, onPick) {
+    if (!inpEl || !acEl || !lastCtx || !lastCtx.dbPoints) return;
+    const renderHits = () => {
+      const q = inpEl.value.trim().toUpperCase();
+      if (!q) { acEl.classList.add('hidden'); acEl.innerHTML = ''; return; }
+      // If user typed/pasted multiple space-separated waypoints, offer "Apply route" directly!
+      const multi = q.split(/[\s,;>→]+/).filter(t => t && t !== 'DCT');
+      if (multi.length >= 2) {
+        acEl.innerHTML = `
+          <button type="button" class="qff-wp-ac-item" data-ac-multi="${esc(multi.join(' '))}">
+            <span><strong style="color:#30d158;">✈ Route (${multi.length} pts)</strong> <span class="mono">${esc(multi.join(' › '))}</span></span>
+            <span class="qff-ac-type">Entrée</span>
+          </button>`;
+        acEl.classList.remove('hidden');
+        const btn = acEl.querySelector('[data-ac-multi]');
+        if (btn) btn.onclick = () => { acEl.classList.add('hidden'); onPick(btn.dataset.acMulti, true); };
+        return;
+      }
+
+      const exact = [], pref = [], cont = [];
+      const all = lastCtx.dbPoints;
+      for (let i = 0; i < all.length; i++) {
+        const p = all[i];
+        const code = String(p[0] || '').toUpperCase();
+        const desc = String(p[1] || '').toUpperCase();
+        if (code === q) exact.push(p);
+        else if (code.startsWith(q)) pref.push(p);
+        else if (code.includes(q) || (q.length >= 2 && desc.includes(q))) cont.push(p);
+        if (exact.length + pref.length >= 16) break;
+      }
+      const hits = exact.concat(pref, cont).slice(0, 10);
+      if (!hits.length) {
+        acEl.innerHTML = `
+          <button type="button" class="qff-wp-ac-item" data-ac-pick="${esc(q)}">
+            <span>➕ Utiliser « <strong class="mono">${esc(q)}</strong> »</span>
+            <span class="qff-ac-type">Libre</span>
+          </button>`;
+      } else {
+        acEl.innerHTML = hits.map(p => `
+          <button type="button" class="qff-wp-ac-item" data-ac-pick="${esc(p[0])}">
+            <span><strong class="mono" style="color:#38bdf8;">${esc(p[0])}</strong> <span class="qff-ac-type">${esc(p[2] || '')}</span></span>
+            <span style="color:#94a3b8;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:56%;">${esc(p[1] || '')}</span>
+          </button>
+        `).join('');
+      }
+      acEl.classList.remove('hidden');
+      acEl.querySelectorAll('[data-ac-pick]').forEach(it => {
+        it.onclick = () => {
+          const c = it.dataset.acPick;
+          acEl.classList.add('hidden');
+          inpEl.value = '';
+          onPick(c, false);
+        };
+      });
+    };
+    inpEl.oninput = renderHits;
+    inpEl.onkeydown = e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const multiBtn = acEl.querySelector('[data-ac-multi]');
+        if (multiBtn) { acEl.classList.add('hidden'); onPick(multiBtn.dataset.acMulti, true); return; }
+        const first = acEl.querySelector('[data-ac-pick]');
+        const c = first ? first.dataset.acPick : inpEl.value.trim().toUpperCase();
+        if (c) { acEl.classList.add('hidden'); inpEl.value = ''; onPick(c, false); }
+      } else if (e.key === 'Escape') {
+        acEl.classList.add('hidden');
+      }
+    };
+  }
+
+  /**
+   * Authentic ForeFlight-style Left Slide-Out Route & NavLog Drawer (opened via ☰ Burger)
+   * - Big tactile cards for every waypoint with TR0 prévu vs TR0 mini + METAR dot + name/freq
+   * - Connected leg cards between waypoints: Cm/Rm, Dist Nm (+proc), ETE/Vs, Kéro branche, Alt
+   * - Tap ANY waypoint card -> ForeFlight Action Sheet (SID on DEP, STAR/Percée on ARR, Plates, METAR, D→, Move/Replace/Delete)
+   */
+  function renderFplSidebar() {
+    const sb = document.getElementById('qff-fpl-sidebar');
+    if (!sb || !lastCtx) return;
+    sb.classList.toggle('is-open', !!qffUi.showFplDrawer);
+    if (!qffUi.showFplDrawer) return;
 
     const stKey = lastCtx.stageNum === 1 ? 'etape1' : 'etape2';
+    const stState = lastCtx.state[stKey];
     const nav = lastCtx.navAll[stKey];
-    const rawPts = (lastCtx.state[stKey] && lastCtx.state[stKey].pts) || [];
-    const pts = (nav.main && nav.main.points || []).filter(p => p && p.code);
+    const unit = nav.fuel && nav.fuel.unit ? nav.fuel.unit : (lastCtx.unit || '%');
     const procs = nav.procedures || {};
-    const routeCodes = pts.map(p => p.code);
+    const allPts = (nav.main && nav.main.points) || [];
+    const allSegs = (nav.main && nav.main.segments) || [];
 
-    const bubbles = pts.map((p, idx) => {
-      const isAd = idx === 0 || idx === pts.length - 1;
+    // Keep original slot indices so tr0Prevu, tr0Mini, segments align 1:1 with NavEngine!
+    const activePts = [];
+    for (let i = 0; i < allPts.length; i++) {
+      if (allPts[i] && (allPts[i].code || '').trim()) {
+        activePts.push({ slotIdx: i, pt: allPts[i] });
+      }
+    }
+
+    const totalDist = Math.round(nav.main.totals.dist || 0);
+    const totalTc = Math.round(nav.main.totals.tc || 0);
+    const depFuel = nav.fuel ? nav.fuel.f8_totalEmbarque : null;
+    const arrIdx = nav.lastMainIdx || 0;
+    const arrPrevu = nav.mainTr0Prevu ? nav.mainTr0Prevu[arrIdx] : null;
+    const arrMini = nav.mainTr0Mini ? nav.mainTr0Mini[arrIdx] : null;
+    const arrOk = (arrPrevu == null || arrMini == null) ? true : (arrPrevu >= arrMini - 0.1);
+
+    const cardsHtml = activePts.map((entry, listIdx) => {
+      const i = entry.slotIdx;
+      const p = entry.pt;
+      const isDep = listIdx === 0;
+      const isArr = activePts.length > 1 && listIdx === activePts.length - 1;
+      const isSel = qffUi.selectedWpIdx === listIdx;
+      const roleCls = isDep ? 'is-dep' : (isArr ? 'is-arr' : 'is-wpt');
+      const roleLbl = isDep ? '🛫 DÉPART' : (isArr ? '🛬 ARRIVÉE' : `● WPT ${listIdx + 1}`);
+
       const m = global.EfbWeather ? global.EfbWeather.getMetar(p.code) : null;
-      const dot = m && global.EfbWeather.CAT_COLORS[m.category]
-        ? `<i class="qff-bubble-dot" style="background:${global.EfbWeather.CAT_COLORS[m.category].bg};"></i>`
+      const mCol = m && global.EfbWeather.CAT_COLORS[m.category] ? global.EfbWeather.CAT_COLORS[m.category].bg : '';
+      const metarBadge = m
+        ? `<span class="qff-m-tag" style="background:${mCol}22;border-color:${mCol};color:${mCol};">${esc(m.category)}</span>`
         : '';
-      const pLat = p.info ? p.info.lat : p.lat;
-      const pLon = p.info ? p.info.lon : p.lon;
-      const isSel = qffUi.fplEditOpen && qffUi.selectedWpIdx === idx;
-      return `
-        <span class="qff-wp-pill-wrap ${isSel ? 'is-sel' : ''}">
-          <button type="button" class="qff-wp-bubble ${isAd ? 'is-ad' : ''} ${!p.found ? 'is-unknown' : ''}"
-            data-qff-wp="${esc(p.code)}" data-wp-idx="${idx}" data-lat="${p.found && typeof pLat === 'number' ? pLat : ''}" data-lon="${p.found && typeof pLon === 'number' ? pLon : ''}"
-            title="${qffUi.fplEditOpen ? 'Sélectionner / déplacer / Direct-To' : 'Toucher : D→ GO TO & centrer sur ' + esc(p.code)}">
-            ${dot}${esc(p.code)}
+
+      const tr0Prev = nav.mainTr0Prevu ? nav.mainTr0Prevu[i] : null;
+      const tr0Min = nav.mainTr0Mini ? nav.mainTr0Mini[i] : null;
+      const fuelOk = (tr0Prev == null || tr0Min == null) ? true : (tr0Prev >= tr0Min - 0.1);
+
+      const descTxt = p.info
+        ? [p.info.desc, p.navaidFreq].filter(Boolean).join(' · ')
+        : 'Point inconnu (cliquer pour remplacer)';
+
+      // Attached procedure ribbons (ForeFlight style: SID attached under DEP, STAR+Percée attached above ARR!)
+      const arrProcRibbons = isArr ? `
+        ${procs.star ? `
+          <div class="qff-proc-ribbon star">
+            <button type="button" class="qff-pr-main" data-sb-proc="arr">
+              <span>🛬 STAR · <strong>${esc(procs.star.proc.n)}</strong></span>
+              <span class="mono">${procs.star.procNm} Nm</span>
+            </button>
+            <button type="button" class="qff-pr-plate" data-action="open-proc-plate" data-key="${stKey}_star" title="Ouvrir la fiche STAR">📄</button>
+          </div>` : ''}
+        ${procs.iap ? `
+          <div class="qff-proc-ribbon iap">
+            <button type="button" class="qff-pr-main" data-sb-proc="arr">
+              <span>🎯 PERCÉE · <strong>${esc(procs.iap.proc.n)}</strong></span>
+              <span class="mono">${procs.iap.procNm} Nm</span>
+            </button>
+            <button type="button" class="qff-pr-plate" data-action="open-proc-plate" data-key="${stKey}_iap" title="Ouvrir la fiche Percée">📄</button>
+          </div>` : ''}
+      ` : '';
+
+      const depProcRibbon = (isDep && procs.dep) ? `
+        <div class="qff-proc-ribbon sid">
+          <button type="button" class="qff-pr-main" data-sb-proc="dep">
+            <span>🛫 SID · <strong>${esc(procs.dep.proc.n)}</strong></span>
+            <span class="mono">${procs.dep.procNm} Nm</span>
           </button>
-          ${qffUi.fplEditOpen ? `<button type="button" class="qff-wp-del" data-qff-wp-del="${idx}" title="Retirer ${esc(p.code)}">×</button>` : ''}
-        </span>`;
-    }).join('<span class="qff-wp-sep">›</span>');
+          <button type="button" class="qff-pr-plate" data-action="open-proc-plate" data-key="${stKey}_dep" title="Ouvrir la fiche SID">📄</button>
+        </div>` : '';
 
-    const procChips = [
-      procs.dep
-        ? `<button type="button" class="qff-proc-chip sid" data-qff-proc="dep" title="Modifier la SID de départ">🛫 ${esc(procs.dep.proc.n)}</button>`
-        : (nav.dep ? `<button type="button" class="qff-proc-chip ghost" data-qff-proc="dep" title="Insérer une procédure de départ SID">+ SID</button>` : ''),
-      procs.star
-        ? `<button type="button" class="qff-proc-chip star" data-qff-proc="arr" title="Modifier la STAR / Percée">🛬 ${esc(procs.star.proc.n)}</button>`
-        : '',
-      procs.iap
-        ? `<button type="button" class="qff-proc-chip iap" data-qff-proc="arr" title="Modifier la Percée / STAR">🎯 ${esc(procs.iap.proc.n)}</button>`
-        : (nav.arr ? `<button type="button" class="qff-proc-chip ghost" data-qff-proc="arr" title="Insérer STAR & Percée (RNP/ILS/TACAN…)">+ STAR/Percée</button>` : '')
-    ].filter(Boolean).join('');
+      // Contextual ForeFlight Action Sheet directly under the tapped waypoint card!
+      let sheetHtml = '';
+      if (isSel) {
+        const isAd = isDep || isArr || (p.info && p.info.type === 'AD') || /^[A-Z]{4}$/.test(p.code);
+        const procPrimaryBtn = isDep
+          ? `<button type="button" class="qff-as-primary sid" data-sb-proc="dep">🛫 ${procs.dep ? 'SID : ' + esc(procs.dep.proc.n) + ' (Modifier)' : 'Choisir procédure Départ (SID)'}</button>`
+          : (isArr
+            ? `<button type="button" class="qff-as-primary iap" data-sb-proc="arr">🎯 ${procs.iap || procs.star ? 'STAR / Percée (Modifier)' : 'Choisir Arrivée (STAR) & Percée'}</button>`
+            : '');
 
-    const selWp = (qffUi.fplEditOpen && qffUi.selectedWpIdx != null && pts[qffUi.selectedWpIdx]) ? pts[qffUi.selectedWpIdx] : null;
-    const selIdx = qffUi.selectedWpIdx;
+        const metarLine = m
+          ? `<div class="qff-as-metar">
+              <span class="mono">${esc(m.raw)}</span>
+              ${isArr ? `<button type="button" class="qff-fpl-btn primary" data-action="qff-inject-metar-live" data-icao="${esc(p.code)}" data-target="arr" style="padding:3px 7px;font-size:10.5px;">⚡ Live</button>` : ''}
+            </div>`
+          : '';
 
-    const editPanelHtml = qffUi.fplEditOpen ? `
-      <div class="qff-fpl-editor">
-        <!-- ForeFlight Route String Input -->
-        <div class="qff-fpl-ed-row">
-          <input type="text" id="qff-route-str" class="qff-fpl-inp mono upper"
-            placeholder="Route complète (ex: LFMT ESPIG FJR ARBON LFLY)"
-            value="${esc(routeCodes.join(' '))}">
-          <button type="button" class="qff-fpl-btn primary" id="qff-route-apply">✓ Appliquer</button>
-        </div>
+        const inlineSearchHtml = (qffUi.wpActionMode === 'replace' || qffUi.wpActionMode === 'insertAfter') ? `
+          <div class="qff-as-search" style="position:relative;">
+            <input type="text" id="qff-sb-inline-inp" class="qff-fpl-inp"
+              placeholder="${qffUi.wpActionMode === 'replace' ? 'Remplacer ' + esc(p.code) + ' par (OACI, balise, ville)…' : 'Insérer un point après ' + esc(p.code) + '…'}"
+              autocomplete="off">
+            <div id="qff-sb-inline-ac" class="qff-wp-ac hidden"></div>
+          </div>` : '';
 
-        <!-- Live Waypoint Autocomplete Adder (7 327+ points AIRAC + Local) -->
-        <div class="qff-fpl-ed-row" style="position:relative;">
-          <input type="text" id="qff-wp-add" class="qff-fpl-inp"
-            placeholder="➕ Ajouter un point (OACI, VOR, RNAV, ville… ex: ARBON, LFLY, MTG)"
-            autocomplete="off">
-          <div id="qff-wp-ac" class="qff-wp-ac hidden"></div>
-        </div>
-
-        ${selWp ? `
-          <div class="qff-fpl-selbar">
-            <span>Point <strong>${esc(selWp.code)}</strong>${selWp.info && selWp.info.desc ? ' · ' + esc(selWp.info.desc.slice(0, 26)) : ''}</span>
-            <div style="display:flex;gap:4px;flex-wrap:wrap;">
-              ${selIdx > 0 ? `<button type="button" class="qff-fpl-btn" data-qff-move="-1">← Gauche</button>` : ''}
-              ${selIdx < pts.length - 1 ? `<button type="button" class="qff-fpl-btn" data-qff-move="1">Droite →</button>` : ''}
-              ${selWp.found ? `<button type="button" class="qff-fpl-btn primary" data-qff-sel-dto="1">D→ GO TO</button>` : ''}
-              <button type="button" class="qff-fpl-btn danger" data-qff-wp-del="${selIdx}">🗑 Retirer</button>
+        sheetHtml = `
+          <div class="qff-action-sheet">
+            ${procPrimaryBtn}
+            ${metarLine}
+            <div class="qff-as-grid">
+              ${isAd ? `<button type="button" class="qff-as-btn" data-sb-plates="${esc(p.code)}">📑 Cartes</button>` : ''}
+              ${p.found ? `<button type="button" class="qff-as-btn" data-sb-dto="${listIdx}">D→ GO TO</button>` : ''}
+              ${p.found ? `<button type="button" class="qff-as-btn" data-sb-center="${listIdx}">🎯 Carte</button>` : ''}
+              <button type="button" class="qff-as-btn ${qffUi.wpActionMode === 'replace' ? 'active' : ''}" data-sb-mode="replace">✎ Remplacer</button>
+              <button type="button" class="qff-as-btn ${qffUi.wpActionMode === 'insertAfter' ? 'active' : ''}" data-sb-mode="insertAfter">➕ Insérer</button>
+              ${listIdx > 0 ? `<button type="button" class="qff-as-btn" data-sb-move="-1">↑ Monter</button>` : ''}
+              ${listIdx < activePts.length - 1 ? `<button type="button" class="qff-as-btn" data-sb-move="1">↓ Desc.</button>` : ''}
+              <button type="button" class="qff-as-btn danger" data-sb-del="${listIdx}">🗑 Suppr</button>
             </div>
-          </div>
-        ` : ''}
+            ${inlineSearchHtml}
+          </div>`;
+      }
 
-        <!-- ForeFlight Procedure + Route Library Toolbar -->
-        <div class="qff-fpl-actions">
-          <button type="button" class="qff-fpl-btn sid" data-qff-proc="dep" ${nav.dep ? '' : 'disabled'}>🛫 SID (${esc(nav.dep || '—')})</button>
-          <button type="button" class="qff-fpl-btn iap" data-qff-proc="arr" ${nav.arr ? '' : 'disabled'}>🎯 STAR / Percée (${esc(nav.arr || '—')})</button>
-          <button type="button" class="qff-fpl-btn" data-qff-cmd="routes">📂 Trajets</button>
-          <button type="button" class="qff-fpl-btn" data-qff-cmd="save">💾 Sauver</button>
-          <button type="button" class="qff-fpl-btn" data-qff-cmd="reverse" ${pts.length >= 2 ? '' : 'disabled'}>⇄ Inverser</button>
-          <button type="button" class="qff-fpl-btn danger" data-qff-cmd="clear" ${pts.length ? '' : 'disabled'}>🗑 Vider</button>
-          <button type="button" class="qff-fpl-btn" data-qff-cmd="pull-prepa" title="Importer la route depuis l'appli Prépa officielle">📥 Prépa</button>
+      // Leg telemetry card connecting activePts[listIdx] -> activePts[listIdx + 1]
+      let legHtml = '';
+      if (listIdx < activePts.length - 1) {
+        const nextSlot = activePts[listIdx + 1].slotIdx;
+        const seg = (nextSlot === i + 1) ? allSegs[i] : null;
+        if (seg && seg.valid) {
+          const cmStr = `${String(seg.cmDisp).padStart(3, '0')}°`;
+          const rmStr = `${String(seg.rmDisp).padStart(3, '0')}°`;
+          const distStr = `${Math.round(seg.distTotal)} Nm`;
+          const suppTag = seg.distSupp > 0 ? `+${Math.round(seg.distSupp)}` : '';
+          const eteStr = `${Math.round(seg.tc)}'`;
+          const vsStr = `${Math.round(seg.vs)}kt`;
+          const legFuel = unit === 'L' ? `-${Math.round(seg.tr0)}L` : `-${Math.round(seg.tr0)}%`;
+          const altTxt = seg.altPrev || '—';
+
+          legHtml = `
+            <div class="qff-leg-connector">
+              <div class="qff-leg-line"></div>
+              <div class="qff-leg-strip">
+                <div class="qff-leg-cell">
+                  <span class="lbl">CAP Cm</span>
+                  <strong class="mono">${cmStr}</strong>
+                  <span class="sub">Rm ${rmStr}</span>
+                </div>
+                <div class="qff-leg-cell">
+                  <span class="lbl">DIST</span>
+                  <strong class="mono">${distStr}</strong>
+                  <span class="sub">${suppTag ? `<span style="color:#f472b6;">${suppTag} proc</span>` : `${Math.round(seg.distBase)} direct`}</span>
+                </div>
+                <div class="qff-leg-cell">
+                  <span class="lbl">ETE</span>
+                  <strong class="mono">${eteStr}</strong>
+                  <span class="sub">Vs ${vsStr}</span>
+                </div>
+                <div class="qff-leg-cell">
+                  <span class="lbl">KÉRO</span>
+                  <strong class="mono" style="color:#38bdf8;">${legFuel}</strong>
+                  <span class="sub">${altTxt !== '—' ? esc(altTxt) : 'Alt —'}</span>
+                </div>
+                <button type="button" class="qff-leg-ins-btn" data-sb-ins-after="${listIdx}" title="Insérer un point sur cette branche">+</button>
+              </div>
+            </div>`;
+        } else {
+          legHtml = `
+            <div class="qff-leg-connector">
+              <div class="qff-leg-line"></div>
+              <div class="qff-leg-strip" style="justify-content:space-between;padding:5px 10px;">
+                <span style="font-size:11px;color:#fca5a5;">Branche non calculable (point inconnu)</span>
+                <button type="button" class="qff-leg-ins-btn" data-sb-ins-after="${listIdx}" title="Insérer un point">+</button>
+              </div>
+            </div>`;
+        }
+      }
+
+      return `
+        ${arrProcRibbons}
+        <div class="qff-wp-card ${roleCls} ${isSel ? 'is-selected' : ''} ${!p.found ? 'is-unknown' : ''}" data-sb-card="${listIdx}">
+          <div class="qff-wpc-bar"></div>
+          <div class="qff-wpc-left">
+            <div class="qff-wpc-top">
+              <span class="qff-wpc-role">${roleLbl}</span>
+              ${metarBadge}
+            </div>
+            <div class="qff-wpc-code mono">${esc(p.code)}</div>
+            <div class="qff-wpc-desc">${esc(descTxt)}</div>
+          </div>
+          <div class="qff-wpc-right">
+            <div class="qff-wpc-fuel ${fuelOk ? 'ok' : 'bad'} mono">${formatFuelVal(tr0Prev, unit)}</div>
+            <div class="qff-wpc-mini mono">Mini ${formatFuelVal(tr0Min, unit)}</div>
+            <div class="qff-wpc-chev">${isSel ? '▴' : '▾'}</div>
+          </div>
+        </div>
+        ${depProcRibbon}
+        ${sheetHtml}
+        ${legHtml}
+      `;
+    }).join('');
+
+    // Quick flight params drawer (Vp, Vent, Kéro départ)
+    const paramsHtml = qffUi.showParamsBar ? `
+      <div class="qff-sb-params">
+        <div class="qff-sbp-field">
+          <label>Vp (kt)</label>
+          <input type="number" class="qff-fpl-inp mono" data-sb-param="vp" value="${stState.vp || 110}" min="60" max="160" step="5">
+        </div>
+        <div class="qff-sbp-field">
+          <label>Vent (°)</label>
+          <input type="number" class="qff-fpl-inp mono" data-sb-param="windDir" value="${stState.windDir || 0}" min="0" max="360" step="10">
+        </div>
+        <div class="qff-sbp-field">
+          <label>Vent (kt)</label>
+          <input type="number" class="qff-fpl-inp mono" data-sb-param="windSpd" value="${stState.windSpd || 0}" min="0" max="80" step="5">
+        </div>
+        <div class="qff-sbp-field">
+          <label>Kéro (${esc(unit)})</label>
+          <input type="number" class="qff-fpl-inp mono" data-sb-param="totalEmbarque" value="${stState.totalEmbarque != null ? stState.totalEmbarque : Math.round(nav.fuel.maxCapInUnit)}" min="0" max="800" step="5">
         </div>
       </div>` : '';
 
-    bar.classList.toggle('is-editing', qffUi.fplEditOpen);
-    bar.innerHTML = `
-      <div class="qff-fpl-toprow">
-        <div class="qff-fpl-scroll">
-          <div class="qff-seg" style="margin-right:4px;">
-            <button type="button" class="qff-seg-btn ${lastCtx.stageNum === 1 ? 'active' : ''}" data-qff-st="1">Ét.1</button>
-            <button type="button" class="qff-seg-btn ${lastCtx.stageNum === 2 ? 'active' : ''}" data-qff-st="2">Ét.2</button>
-          </div>
-          ${bubbles || '<span style="color:#94a3b8;font-size:11px;">Touchez ✎ Éditer pour créer une route</span>'}
-          ${procChips ? `<span class="qff-wp-sep">|</span>${procChips}` : ''}
+    // Alternate Airport (Dégagement) Card
+    const dgmtDist = Math.round(nav.dgmt.totals.dist || 0);
+    const dgmtTc = Math.round(nav.dgmt.totals.tc || 0);
+    const dgmtFuel = nav.fuel ? nav.fuel.f4_dgmt : 0;
+    const dgmtCardHtml = `
+      <div class="qff-dgmt-box">
+        <div class="qff-dgmt-hdr">
+          <span>🔀 DÉGAGEMENT</span>
+          ${nav.dgmtCode
+            ? `<div style="display:flex;gap:4px;">
+                <button type="button" class="qff-as-btn" style="padding:3px 7px;font-size:10.5px;" data-sb-plates="${esc(nav.dgmtCode)}">📑 Cartes</button>
+                <button type="button" class="qff-as-btn" style="padding:3px 7px;font-size:10.5px;" id="qff-sb-dgmt-edit">✎</button>
+              </div>`
+            : `<button type="button" class="qff-as-btn" style="padding:3px 8px;font-size:10.5px;" id="qff-sb-dgmt-edit">+ Définir</button>`}
         </div>
-        <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
-          <div class="qff-fpl-meta">${Math.round(nav.main.totals.dist || 0)} Nm · ${Math.round(nav.main.totals.tc || 0)}'</div>
-          <button type="button" class="qff-fpl-edit-toggle ${qffUi.fplEditOpen ? 'active' : ''}" id="qff-fpl-toggle-edit" title="Créer / modifier la route et les procédures">
-            ${qffUi.fplEditOpen ? '✓ OK' : '✎ Éditer'}
+        ${nav.dgmtCode ? `
+          <div class="qff-dgmt-row">
+            <div>
+              <strong class="mono" style="color:#ff9f0a;font-size:15px;">${esc(nav.dgmtCode)}</strong>
+              <span style="font-size:11px;color:#94a3b8;margin-left:6px;">${esc(nav.dgmtDesc || '')}</span>
+            </div>
+            <div class="mono" style="font-size:11.5px;color:#cbd5e1;">
+              ${dgmtDist} Nm · ${dgmtTc}' · ${formatFuelVal(dgmtFuel, unit)}
+            </div>
+          </div>` : `<div style="font-size:11.5px;color:#64748b;">Aucun terrain de dégagement défini</div>`}
+        ${qffUi.editingDgmt ? `
+          <div style="position:relative;margin-top:6px;">
+            <input type="text" id="qff-sb-dgmt-inp" class="qff-fpl-inp" placeholder="OACI terrain de dégagement (ex: LFMC, LFLS)…" autocomplete="off">
+            <div id="qff-sb-dgmt-ac" class="qff-wp-ac hidden"></div>
+          </div>` : ''}
+      </div>`;
+
+    // ForeFlight NavLog Table View (FROM -> TO | HDG | LEG | TR0 / MINI — Image 1 ForeFlight layout!)
+    const navlogRowsHtml = activePts.length > 1
+      ? activePts.slice(0, -1).map((entry, idx) => {
+          const i = entry.slotIdx;
+          const nextEntry = activePts[idx + 1];
+          const seg = (nextEntry.slotIdx === i + 1) ? allSegs[i] : null;
+          const tr0Prev = nav.mainTr0Prevu ? nav.mainTr0Prevu[nextEntry.slotIdx] : null;
+          const tr0Min = nav.mainTr0Mini ? nav.mainTr0Mini[nextEntry.slotIdx] : null;
+          const ok = (tr0Prev == null || tr0Min == null) ? true : (tr0Prev >= tr0Min - 0.1);
+          return `
+            <tr data-nl-focus="${idx + 1}">
+              <td class="mono">
+                <span class="qff-nl-from">${esc(entry.pt.code)}</span>
+                <span style="color:#64748b;">→</span>
+                <strong class="qff-nl-to">${esc(nextEntry.pt.code)}</strong>
+              </td>
+              <td class="mono center"><strong>${seg && seg.valid ? String(seg.cmDisp).padStart(3, '0') + '°' : '—'}</strong><div class="sub">${seg && seg.valid ? 'Rm ' + String(seg.rmDisp).padStart(3, '0') + '°' : ''}</div></td>
+              <td class="mono center">${seg && seg.valid ? Math.round(seg.distTotal) + ' Nm' : '—'}<div class="sub">${seg && seg.valid ? Math.round(seg.tc) + "'" : ''}</div></td>
+              <td class="mono right">
+                <strong style="color:${ok ? '#30d158' : '#ff453a'};">${formatFuelVal(tr0Prev, unit)}</strong>
+                <div class="sub">Min ${formatFuelVal(tr0Min, unit)}</div>
+              </td>
+            </tr>`;
+        }).join('')
+      : `<tr><td colspan="4" style="text-align:center;color:#94a3b8;padding:18px;">Ajoutez au moins 2 points en mode ✎ Pavés</td></tr>`;
+
+    const bodyContentHtml = qffUi.drawerView === 'navlog'
+      ? `
+        <div class="qff-ff-nl-wrap">
+          <table class="qff-ff-nl-tbl">
+            <thead>
+              <tr><th>FROM → TO</th><th class="center">CAP Cm</th><th class="center">LEG</th><th class="right">TR0 / MINI</th></tr>
+            </thead>
+            <tbody>${navlogRowsHtml}</tbody>
+          </table>
+          ${(procs.dep || procs.star || procs.iap) ? `
+            <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:8px;">
+              ${procs.dep ? `<button type="button" class="qff-proc-chip sid" data-sb-proc="dep">🛫 ${esc(procs.dep.proc.n)}</button>` : ''}
+              ${procs.star ? `<button type="button" class="qff-proc-chip star" data-sb-proc="arr">🛬 ${esc(procs.star.proc.n)}</button>` : ''}
+              ${procs.iap ? `<button type="button" class="qff-proc-chip iap" data-sb-proc="arr">🎯 ${esc(procs.iap.proc.n)}</button>` : ''}
+            </div>` : ''}
+        </div>
+        ${dgmtCardHtml}`
+      : `
+        ${cardsHtml || `
+          <div class="qff-sb-empty">
+            <div style="font-size:28px;margin-bottom:6px;">✈</div>
+            <strong>Aucune route sur Étape ${lastCtx.stageNum}</strong>
+            <div style="font-size:12px;color:#94a3b8;margin-top:4px;">Ajoutez vos terrains et points ci-dessous ou chargez un trajet 📂</div>
+          </div>`}
+
+        <!-- ForeFlight Add Waypoint / Route Box -->
+        <div class="qff-sb-addbox" style="position:relative;">
+          <input type="text" id="qff-sb-add-inp" class="qff-fpl-inp"
+            placeholder="➕ Ajouter un point ou coller une route (ex: LFMT ESPIG LFLY)…" autocomplete="off">
+          <div id="qff-sb-add-ac" class="qff-wp-ac qff-wp-ac-up hidden"></div>
+        </div>
+
+        ${dgmtCardHtml}`;
+
+    sb.innerHTML = `
+      <div class="qff-sb-hdr">
+        <div class="qff-sb-hdr-top">
+          <div style="display:flex;align-items:center;gap:6px;">
+            <div class="qff-seg">
+              <button type="button" class="qff-seg-btn ${lastCtx.stageNum === 1 ? 'active' : ''}" data-sb-stage="1">Ét. 1</button>
+              <button type="button" class="qff-seg-btn ${lastCtx.stageNum === 2 ? 'active' : ''}" data-sb-stage="2">Ét. 2</button>
+            </div>
+            <div class="qff-seg">
+              <button type="button" class="qff-seg-btn ${nav.regime === 'IFR' ? 'active' : ''}" data-sb-regime="IFR">IFR</button>
+              <button type="button" class="qff-seg-btn ${nav.regime === 'VFR' ? 'active' : ''}" data-sb-regime="VFR">VFR</button>
+            </div>
+          </div>
+          <div class="qff-sb-tools">
+            <button type="button" class="qff-sb-ico" data-sb-cmd="routes" title="Bibliothèque de Trajets">📂</button>
+            <button type="button" class="qff-sb-ico" data-sb-cmd="save" title="Sauvegarder ce trajet">💾</button>
+            <button type="button" class="qff-sb-ico" data-sb-cmd="reverse" title="Inverser la route">⇄</button>
+            <button type="button" class="qff-sb-ico" data-sb-cmd="pull-prepa" title="Importer la Prépa officielle">📥</button>
+            <button type="button" class="qff-sb-ico danger" data-sb-cmd="clear" title="Vider cette étape">🗑</button>
+            <button type="button" class="qff-sb-ico" id="qff-sb-close" title="Fermer le panneau Route">✕</button>
+          </div>
+        </div>
+
+        <!-- 4-Cell ForeFlight Summary Ribbon -->
+        <div class="qff-sb-kpi-bar">
+          <div class="qff-sb-kpi">
+            <span>DIST</span>
+            <strong class="mono">${totalDist} Nm</strong>
+          </div>
+          <div class="qff-sb-kpi">
+            <span>ETE</span>
+            <strong class="mono">${formatHm(totalTc)}</strong>
+          </div>
+          <button type="button" class="qff-sb-kpi is-btn ${qffUi.showParamsBar ? 'active' : ''}" id="qff-sb-toggle-params" title="Régler Vp, Vent et Carburant départ">
+            <span>VENT / KÉRO ⚙</span>
+            <strong class="mono">${stState.vp || 110}kt · ${formatFuelVal(depFuel, unit)}</strong>
           </button>
+          <div class="qff-sb-kpi">
+            <span>TR0 ARR</span>
+            <strong class="mono" style="color:${arrOk ? '#30d158' : '#ff453a'};">${formatFuelVal(arrPrevu, unit)}</strong>
+          </div>
+        </div>
+        ${paramsHtml}
+
+        <!-- ForeFlight Edit | NavLog | Profile Mode Switcher -->
+        <div class="qff-sb-modebar">
+          <div class="qff-seg" style="flex:1;display:grid;grid-template-columns:1fr 1fr;">
+            <button type="button" class="qff-seg-btn ${qffUi.drawerView === 'edit' ? 'active' : ''}" data-sb-view="edit">✎ Pavés Route</button>
+            <button type="button" class="qff-seg-btn ${qffUi.drawerView === 'navlog' ? 'active' : ''}" data-sb-view="navlog">📋 NavLog</button>
+          </div>
+          <button type="button" class="qff-mb-btn ${qffUi.showProfile ? 'active' : ''}" style="min-height:28px;font-size:11px;padding:3px 9px;" id="qff-sb-prof-btn">⛰ Profil</button>
         </div>
       </div>
-      ${editPanelHtml}`;
 
-    const tEdit = document.getElementById('qff-fpl-toggle-edit');
-    if (tEdit) {
-      tEdit.onclick = () => {
-        qffUi.fplEditOpen = !qffUi.fplEditOpen;
-        if (!qffUi.fplEditOpen) qffUi.selectedWpIdx = null;
-        renderFplBubbleDrawer();
+      <div class="qff-sb-body">
+        ${bodyContentHtml}
+      </div>`;
+
+    // Bind Header Controls
+    const bClose = document.getElementById('qff-sb-close');
+    if (bClose) bClose.onclick = () => { qffUi.showFplDrawer = false; qffUi.selectedWpIdx = null; qffUi.wpActionMode = null; syncOverlayChrome(); };
+
+    sb.querySelectorAll('[data-sb-view]').forEach(b => {
+      b.onclick = () => { qffUi.drawerView = b.dataset.sbView; renderFplSidebar(); };
+    });
+    const bProf = document.getElementById('qff-sb-prof-btn');
+    if (bProf) {
+      bProf.onclick = async () => {
+        qffUi.showProfile = !qffUi.showProfile;
+        syncOverlayChrome();
+        await refreshProfileDrawer(false);
       };
     }
+    sb.querySelectorAll('[data-nl-focus]').forEach(tr => {
+      tr.onclick = () => {
+        const entry = activePts[Number(tr.dataset.nlFocus)];
+        if (entry && entry.pt.found && entry.pt.info && fullMapRef) {
+          fullMapRef.setView([entry.pt.info.lat, entry.pt.info.lon], Math.max(fullMapRef.getZoom(), 9));
+        }
+      };
+    });
 
-    bar.querySelectorAll('[data-qff-st]').forEach(b => {
+    const bParams = document.getElementById('qff-sb-toggle-params');
+    if (bParams) bParams.onclick = () => { qffUi.showParamsBar = !qffUi.showParamsBar; renderFplSidebar(); };
+
+    sb.querySelectorAll('[data-sb-stage]').forEach(b => {
       b.onclick = () => {
         qffUi.selectedWpIdx = null;
-        if (lastCtx && typeof lastCtx.onSetStage === 'function') lastCtx.onSetStage(Number(b.dataset.qffSt));
+        qffUi.wpActionMode = null;
+        if (lastCtx.onSetStage) lastCtx.onSetStage(Number(b.dataset.sbStage));
       };
     });
-
-    bar.querySelectorAll('[data-qff-proc]').forEach(b => {
+    sb.querySelectorAll('[data-sb-regime]').forEach(b => {
+      b.onclick = () => { if (lastCtx.onSetRegime) lastCtx.onSetRegime(stKey, b.dataset.sbRegime); };
+    });
+    sb.querySelectorAll('[data-sb-cmd]').forEach(b => {
       b.onclick = () => {
-        if (lastCtx && typeof lastCtx.onOpenProc === 'function') {
-          lastCtx.onOpenProc(stKey, b.dataset.qffProc);
-        }
-      };
-    });
-
-    bar.querySelectorAll('[data-qff-wp]').forEach(btn => {
-      btn.onclick = () => {
-        const idx = Number(btn.dataset.wpIdx);
-        const code = btn.dataset.qffWp;
-        const lat = Number(btn.dataset.lat), lon = Number(btn.dataset.lon);
-        if (qffUi.fplEditOpen) {
-          qffUi.selectedWpIdx = qffUi.selectedWpIdx === idx ? null : idx;
-          if (Number.isFinite(lat) && Number.isFinite(lon) && fullMapRef) {
-            fullMapRef.setView([lat, lon], Math.max(fullMapRef.getZoom(), 9));
-          }
-          renderFplBubbleDrawer();
-          return;
-        }
-        if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
-        if (fullMapRef) fullMapRef.setView([lat, lon], Math.max(fullMapRef.getZoom(), 9));
-        if (global.GnssEngine) global.GnssEngine.setDirectTo(code, lat, lon);
-      };
-    });
-
-    bar.querySelectorAll('[data-qff-wp-del]').forEach(b => {
-      b.onclick = e => {
-        e.stopPropagation();
-        const idx = Number(b.dataset.qffWpDel);
-        qffUi.selectedWpIdx = null;
-        if (lastCtx && typeof lastCtx.onRemoveWaypoint === 'function') {
-          lastCtx.onRemoveWaypoint(stKey, idx);
-        }
-      };
-    });
-
-    bar.querySelectorAll('[data-qff-move]').forEach(b => {
-      b.onclick = () => {
-        const dir = Number(b.dataset.qffMove);
-        if (selIdx == null || !lastCtx || typeof lastCtx.onMoveWaypoint !== 'function') return;
-        const nextIdx = selIdx + dir;
-        if (nextIdx >= 0 && nextIdx < pts.length) {
-          qffUi.selectedWpIdx = nextIdx;
-          lastCtx.onMoveWaypoint(stKey, selIdx, dir);
-        }
-      };
-    });
-
-    const dtoBtn = bar.querySelector('[data-qff-sel-dto]');
-    if (dtoBtn && selWp && selWp.found) {
-      dtoBtn.onclick = () => {
-        const pLat = selWp.info ? selWp.info.lat : selWp.lat;
-        const pLon = selWp.info ? selWp.info.lon : selWp.lon;
-        if (global.GnssEngine && typeof pLat === 'number' && typeof pLon === 'number') {
-          global.GnssEngine.setDirectTo(selWp.code, pLat, pLon);
-          if (fullMapRef) fullMapRef.setView([pLat, pLon], Math.max(fullMapRef.getZoom(), 9));
-        }
-      };
-    }
-
-    const applyBtn = document.getElementById('qff-route-apply');
-    const rInp = document.getElementById('qff-route-str');
-    if (applyBtn && rInp) {
-      const doApply = () => {
-        qffUi.selectedWpIdx = null;
-        if (lastCtx && typeof lastCtx.onApplyRouteString === 'function') {
-          lastCtx.onApplyRouteString(stKey, rInp.value);
-        }
-      };
-      applyBtn.onclick = doApply;
-      rInp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); doApply(); } };
-    }
-
-    // Live Autocomplete across 7,327+ AIRAC + Local waypoints!
-    const addInp = document.getElementById('qff-wp-add');
-    const acBox = document.getElementById('qff-wp-ac');
-    if (addInp && acBox && lastCtx.dbPoints) {
-      addInp.oninput = () => {
-        const q = addInp.value.trim().toUpperCase();
-        if (!q) { acBox.classList.add('hidden'); acBox.innerHTML = ''; return; }
-        const exact = [], pref = [], cont = [];
-        const all = lastCtx.dbPoints;
-        for (let i = 0; i < all.length; i++) {
-          const p = all[i];
-          const code = String(p[0] || '').toUpperCase();
-          const desc = String(p[1] || '').toUpperCase();
-          if (code === q) exact.push(p);
-          else if (code.startsWith(q)) pref.push(p);
-          else if (code.includes(q) || (q.length >= 2 && desc.includes(q))) cont.push(p);
-          if (exact.length + pref.length >= 16) break;
-        }
-        const hits = exact.concat(pref, cont).slice(0, 10);
-        if (!hits.length) {
-          acBox.innerHTML = `<div class="qff-wp-ac-item" data-ac-add="${esc(q)}"><span>➕ Ajouter « <strong>${esc(q)}</strong> »</span><span style="color:#94a3b8;font-size:10.5px;">saisie libre</span></div>`;
-        } else {
-          acBox.innerHTML = hits.map(p => `
-            <button type="button" class="qff-wp-ac-item" data-ac-add="${esc(p[0])}">
-              <span><strong class="mono" style="color:#38bdf8;">${esc(p[0])}</strong> <span class="qff-ac-type">${esc(p[2] || '')}</span></span>
-              <span style="color:#94a3b8;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:56%;">${esc(p[1] || '')}</span>
-            </button>
-          `).join('');
-        }
-        acBox.classList.remove('hidden');
-        acBox.querySelectorAll('[data-ac-add]').forEach(it => {
-          it.onclick = () => {
-            const c = it.dataset.acAdd;
-            acBox.classList.add('hidden');
-            addInp.value = '';
-            if (lastCtx && typeof lastCtx.onAddWaypoint === 'function') {
-              lastCtx.onAddWaypoint(stKey, c);
-            }
-          };
-        });
-      };
-      addInp.onkeydown = e => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          const first = acBox.querySelector('[data-ac-add]');
-          const c = first ? first.dataset.acAdd : addInp.value.trim().toUpperCase();
-          if (c && lastCtx && typeof lastCtx.onAddWaypoint === 'function') {
-            acBox.classList.add('hidden');
-            addInp.value = '';
-            lastCtx.onAddWaypoint(stKey, c);
-          }
-        }
-      };
-    }
-
-    bar.querySelectorAll('[data-qff-cmd]').forEach(b => {
-      b.onclick = () => {
-        const cmd = b.dataset.qffCmd;
+        const cmd = b.dataset.sbCmd;
         if (cmd === 'routes' && lastCtx.onOpenRoutes) lastCtx.onOpenRoutes(stKey);
         else if (cmd === 'save' && lastCtx.onSaveRoute) lastCtx.onSaveRoute(stKey);
-        else if (cmd === 'reverse' && lastCtx.onReverseRoute) lastCtx.onReverseRoute(stKey);
-        else if (cmd === 'clear' && lastCtx.onClearRoute) lastCtx.onClearRoute(stKey);
+        else if (cmd === 'reverse' && lastCtx.onReverseRoute) { qffUi.selectedWpIdx = null; lastCtx.onReverseRoute(stKey); }
+        else if (cmd === 'clear' && lastCtx.onClearRoute) { qffUi.selectedWpIdx = null; lastCtx.onClearRoute(stKey); }
         else if (cmd === 'pull-prepa' && lastCtx.onPullPrepa) lastCtx.onPullPrepa();
       };
     });
+    sb.querySelectorAll('[data-sb-param]').forEach(inp => {
+      inp.onchange = () => {
+        if (lastCtx.onSetFlightParam) lastCtx.onSetFlightParam(stKey, inp.dataset.sbParam, Number(inp.value));
+      };
+    });
+
+    // Bind Waypoint Card Tap -> Toggle ForeFlight Action Sheet!
+    sb.querySelectorAll('[data-sb-card]').forEach(card => {
+      card.onclick = () => {
+        const idx = Number(card.dataset.sbCard);
+        if (qffUi.selectedWpIdx === idx) {
+          qffUi.selectedWpIdx = null;
+          qffUi.wpActionMode = null;
+        } else {
+          qffUi.selectedWpIdx = idx;
+          qffUi.wpActionMode = null;
+        }
+        renderFplSidebar();
+      };
+    });
+
+    // Bind Procedure Buttons (SID on DEP, STAR/Percée on ARR)
+    sb.querySelectorAll('[data-sb-proc]').forEach(b => {
+      b.onclick = e => {
+        e.stopPropagation();
+        if (lastCtx.onOpenProc) lastCtx.onOpenProc(stKey, b.dataset.sbProc);
+      };
+    });
+
+    // Bind Action Sheet Buttons
+    sb.querySelectorAll('[data-sb-plates]').forEach(b => {
+      b.onclick = e => {
+        e.stopPropagation();
+        if (lastCtx.onOpenAirportPlates) lastCtx.onOpenAirportPlates(b.dataset.sbPlates);
+      };
+    });
+    sb.querySelectorAll('[data-sb-dto]').forEach(b => {
+      b.onclick = e => {
+        e.stopPropagation();
+        const entry = activePts[Number(b.dataset.sbDto)];
+        if (entry && entry.pt.found && entry.pt.info && global.GnssEngine) {
+          global.GnssEngine.setDirectTo(entry.pt.code, entry.pt.info.lat, entry.pt.info.lon);
+          if (fullMapRef) fullMapRef.setView([entry.pt.info.lat, entry.pt.info.lon], Math.max(fullMapRef.getZoom(), 9));
+        }
+      };
+    });
+    sb.querySelectorAll('[data-sb-center]').forEach(b => {
+      b.onclick = e => {
+        e.stopPropagation();
+        const entry = activePts[Number(b.dataset.sbCenter)];
+        if (entry && entry.pt.found && entry.pt.info && fullMapRef) {
+          fullMapRef.setView([entry.pt.info.lat, entry.pt.info.lon], Math.max(fullMapRef.getZoom(), 10));
+        }
+      };
+    });
+    sb.querySelectorAll('[data-sb-mode]').forEach(b => {
+      b.onclick = e => {
+        e.stopPropagation();
+        const m = b.dataset.sbMode;
+        qffUi.wpActionMode = qffUi.wpActionMode === m ? null : m;
+        renderFplSidebar();
+        const inp = document.getElementById('qff-sb-inline-inp');
+        if (inp) inp.focus();
+      };
+    });
+    sb.querySelectorAll('[data-sb-move]').forEach(b => {
+      b.onclick = e => {
+        e.stopPropagation();
+        const dir = Number(b.dataset.sbMove);
+        const cur = qffUi.selectedWpIdx;
+        if (cur == null || !lastCtx.onMoveWaypoint) return;
+        const nextIdx = cur + dir;
+        if (nextIdx >= 0 && nextIdx < activePts.length) {
+          qffUi.selectedWpIdx = nextIdx;
+          lastCtx.onMoveWaypoint(stKey, cur, dir);
+        }
+      };
+    });
+    sb.querySelectorAll('[data-sb-del]').forEach(b => {
+      b.onclick = e => {
+        e.stopPropagation();
+        const idx = Number(b.dataset.sbDel);
+        qffUi.selectedWpIdx = null;
+        qffUi.wpActionMode = null;
+        if (lastCtx.onRemoveWaypoint) lastCtx.onRemoveWaypoint(stKey, idx);
+      };
+    });
+
+    // Quick "+" insert button on each leg connector!
+    sb.querySelectorAll('[data-sb-ins-after]').forEach(b => {
+      b.onclick = e => {
+        e.stopPropagation();
+        qffUi.selectedWpIdx = Number(b.dataset.sbInsAfter);
+        qffUi.wpActionMode = 'insertAfter';
+        renderFplSidebar();
+        const inp = document.getElementById('qff-sb-inline-inp');
+        if (inp) inp.focus();
+      };
+    });
+
+    // Inline Replace / Insert Autocomplete
+    const inlInp = document.getElementById('qff-sb-inline-inp');
+    const inlAc = document.getElementById('qff-sb-inline-ac');
+    if (inlInp && inlAc) {
+      wireInlineAutocomplete(inlInp, inlAc, (val, isMulti) => {
+        const cur = qffUi.selectedWpIdx;
+        const mode = qffUi.wpActionMode;
+        qffUi.wpActionMode = null;
+        if (isMulti && lastCtx.onApplyRouteString) {
+          qffUi.selectedWpIdx = null;
+          lastCtx.onApplyRouteString(stKey, val);
+        } else if (mode === 'replace' && lastCtx.onReplaceWaypoint) {
+          lastCtx.onReplaceWaypoint(stKey, cur, val);
+        } else if (mode === 'insertAfter' && lastCtx.onInsertWaypoint) {
+          qffUi.selectedWpIdx = cur + 1;
+          lastCtx.onInsertWaypoint(stKey, cur + 1, val);
+        }
+      });
+    }
+
+    // Bottom Add Waypoint / Route String Autocomplete
+    const addInp = document.getElementById('qff-sb-add-inp');
+    const addAc = document.getElementById('qff-sb-add-ac');
+    if (addInp && addAc) {
+      wireInlineAutocomplete(addInp, addAc, (val, isMulti) => {
+        if (isMulti && lastCtx.onApplyRouteString) {
+          qffUi.selectedWpIdx = null;
+          lastCtx.onApplyRouteString(stKey, val);
+        } else if (lastCtx.onAddWaypoint) {
+          lastCtx.onAddWaypoint(stKey, val);
+        }
+      });
+    }
+
+    // Alternate Airport Editor
+    const dgEdit = document.getElementById('qff-sb-dgmt-edit');
+    if (dgEdit) {
+      dgEdit.onclick = () => {
+        qffUi.editingDgmt = !qffUi.editingDgmt;
+        renderFplSidebar();
+        const di = document.getElementById('qff-sb-dgmt-inp');
+        if (di) di.focus();
+      };
+    }
+    const dgInp = document.getElementById('qff-sb-dgmt-inp');
+    const dgAc = document.getElementById('qff-sb-dgmt-ac');
+    if (dgInp && dgAc) {
+      wireInlineAutocomplete(dgInp, dgAc, code => {
+        qffUi.editingDgmt = false;
+        if (lastCtx.onSetDgmt) lastCtx.onSetDgmt(stKey, code);
+      });
+    }
   }
 
   function renderPopovers() {
@@ -571,7 +966,7 @@
               try {
                 await global.EfbWeather.refreshMetars([nav.dep, nav.arr, nav.dgmtCode], lastCtx.ptsIndex);
                 updateWeatherDots();
-                renderFplBubbleDrawer();
+                renderFplSidebar();
                 renderPopovers();
               } catch (e) { /* keep cache */ }
             }
@@ -665,10 +1060,10 @@
       mBar.className = 'qff-map-bar';
       overlay.insertAdjacentElement('afterbegin', mBar);
 
-      const fpl = document.createElement('div');
-      fpl.id = 'qff-fpl-drawer';
-      fpl.className = 'qff-fpl-drawer';
-      overlay.appendChild(fpl);
+      const sb = document.createElement('aside');
+      sb.id = 'qff-fpl-sidebar';
+      sb.className = 'qff-fpl-sidebar';
+      overlay.appendChild(sb);
 
       const pLyr = document.createElement('div');
       pLyr.id = 'qff-pop-layers';
@@ -694,12 +1089,21 @@
     const snap = global.GnssEngine ? global.GnssEngine.getSnapshot() : null;
     const isGnssOn = !!(snap && snap.active);
     const hasDto = !!(snap && snap.directTo);
+    const stKeyBar = lastCtx ? (lastCtx.stageNum === 1 ? 'etape1' : 'etape2') : 'etape1';
+    const navBar = lastCtx && lastCtx.navAll ? lastCtx.navAll[stKeyBar] : null;
+    const routeTag = (navBar && navBar.dep && navBar.arr && navBar.dep !== navBar.arr)
+      ? `${navBar.dep}→${navBar.arr}`
+      : (navBar && navBar.dep ? navBar.dep : 'Route');
+
     const mBar = document.getElementById('qff-map-bar');
     if (mBar) {
       mBar.innerHTML = `
         <div class="qff-mb-group">
+          <button type="button" class="qff-mb-btn qff-burger-btn ${qffUi.showFplDrawer ? 'active' : ''}" data-qff-bar="fpl" title="Ouvrir / fermer l'éditeur de route ForeFlight">
+            <span class="qff-burger-ico">☰</span>
+            <span class="mono">${esc(routeTag)}</span>
+          </button>
           <button type="button" class="qff-mb-btn ${qffUi.openPopover === 'layers' ? 'active' : ''}" data-qff-bar="layers" title="Fonds de carte, MTO, Airways, Zones">🗂 Calques</button>
-          <button type="button" class="qff-mb-btn ${qffUi.showFplBar ? 'active' : ''}" data-qff-bar="fpl" title="Afficher / masquer le bandeau FPL">FPL</button>
           <button type="button" class="qff-mb-btn ${qffUi.showProfile ? 'active' : ''}" data-qff-bar="profile" title="Profil vertical relief SRTM + ALTI STAB. N-1">⛰ Profil</button>
         </div>
         <div class="qff-mb-group">
@@ -719,7 +1123,8 @@
             syncOverlayChrome();
           } else if (cmd === 'fpl') {
             qffUi.openPopover = null;
-            qffUi.showFplBar = !qffUi.showFplBar;
+            qffUi.showFplDrawer = !qffUi.showFplDrawer;
+            if (!qffUi.showFplDrawer) { qffUi.selectedWpIdx = null; qffUi.wpActionMode = null; }
             syncOverlayChrome();
           } else if (cmd === 'profile') {
             qffUi.openPopover = null;
@@ -742,7 +1147,7 @@
     }
 
     renderPopovers();
-    renderFplBubbleDrawer();
+    renderFplSidebar();
     renderInstrumentStrip();
     updateWeatherDots();
     updateRangeRings(snap);

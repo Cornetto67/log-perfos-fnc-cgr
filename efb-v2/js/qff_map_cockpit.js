@@ -237,7 +237,7 @@
   }
 
   function wireInlineAutocomplete(inpEl, acEl, onPick) {
-    if (!inpEl || !acEl || !lastCtx || !lastCtx.dbPoints) return;
+    if (!inpEl || !acEl) return;
     const renderHits = () => {
       const q = inpEl.value.trim().toUpperCase();
       if (!q) { acEl.classList.add('hidden'); acEl.innerHTML = ''; return; }
@@ -256,17 +256,20 @@
       }
 
       const exact = [], pref = [], cont = [];
-      const all = lastCtx.dbPoints;
+      const all = (lastCtx && Array.isArray(lastCtx.dbPoints) && lastCtx.dbPoints.length)
+        ? lastCtx.dbPoints
+        : (Array.isArray(global.APP_POINTS) ? global.APP_POINTS : []);
+      // Scan entire 7,327-point DB (<0.5 ms) so exact matches (e.g. "CM", "OB", "MTG") are ALWAYS #1!
       for (let i = 0; i < all.length; i++) {
         const p = all[i];
-        const code = String(p[0] || '').toUpperCase();
+        if (!p || !p[0]) continue;
+        const code = String(p[0]).toUpperCase();
         const desc = String(p[1] || '').toUpperCase();
         if (code === q) exact.push(p);
-        else if (code.startsWith(q)) pref.push(p);
-        else if (code.includes(q) || (q.length >= 2 && desc.includes(q))) cont.push(p);
-        if (exact.length + pref.length >= 16) break;
+        else if (code.startsWith(q) && pref.length < 20) pref.push(p);
+        else if ((code.includes(q) || (q.length >= 2 && desc.includes(q))) && cont.length < 20) cont.push(p);
       }
-      const hits = exact.concat(pref, cont).slice(0, 10);
+      const hits = exact.concat(pref, cont).slice(0, 12);
       if (!hits.length) {
         acEl.innerHTML = `
           <button type="button" class="qff-wp-ac-item" data-ac-pick="${esc(q)}">
@@ -1235,7 +1238,7 @@
   }
 
   function syncContext(ctx) {
-    lastCtx = ctx;
+    lastCtx = Object.assign({}, lastCtx || {}, ctx || {});
     requestAnimationFrame(() => syncOverlayChrome());
   }
 

@@ -2255,21 +2255,10 @@
     }
     if (act === 'open-full-map') {
       ui.modal = null;
-      renderModal();
-      const models = computeAll();
       const stNum = Number(btn.dataset.stage) || ui.stage;
-      if (global.FlightMap) global.FlightMap.openFullMap(models.nav, db.points, stNum);
-      if (global.QffCockpit) {
-        const stKey = stNum === 1 ? 'etape1' : 'etape2';
-        const fRes = stNum === 1 ? models.f1 : models.f2;
-        const tail = db.fleet[state.fennecTailIndex] || db.fleet[0];
-        const liveSt = global.EfbLive ? global.EfbLive.ensureStageLive(efbLive, stKey, fRes, models.nav[stKey], state) : null;
-        const liveBnd = (global.EfbLive && liveSt) ? global.EfbLive.computeLiveBundle(stNum, state, models.nav[stKey], fRes, tail, liveSt) : null;
-        global.QffCockpit.syncContext({
-          navAll: models.nav, stageNum: stNum, state, ptsIndex, liveBundle: liveBnd, unit: state.fuelUnit === 'L' ? 'L' : '%',
-          onJumpCarton: () => { if (global.FlightMap) global.FlightMap.closeFullMap(); ui.mode = 'efb'; ui.efbTab = 'carton'; render(); }
-        });
-      }
+      ui.stage = stNum === 2 ? 2 : 1;
+      ui.qffTab = 'maps';
+      render();
       return;
     }
     if (act === 'efb-goto-and-map') {
